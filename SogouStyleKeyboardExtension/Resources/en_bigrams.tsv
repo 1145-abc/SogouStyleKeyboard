@@ -1,173 +1,65 @@
-able	to	9400
-as	soon	9400
-at	the	9400
-can	you	9600
-can	i	9400
-can	we	9100
-can	be	8800
-could	you	9600
-could	be	9100
-could	we	8800
-custom	keyboard	9500
-dark	mode	9400
-do	you	9600
-do	not	9300
-do	it	9000
-do	that	8700
-don't	know	9500
-don't	worry	9300
-don't	think	9100
-don't	have	8900
-don't	want	8700
-for	sure	9400
-for	the	9200
-for	you	9000
-forward	to	9500
-going	to	9600
-good	morning	9600
-good	night	9400
-good	idea	9100
-good	luck	9000
-good	job	8800
-good	to	8600
-happy	birthday	9600
-happy	new	9100
-have	to	9500
-hello	world	9300
-hello	,	9100
-hello	!	8900
-hey	there	9200
-hi	there	9400
-hi	,	9100
-how	are	9600
-how	to	9400
-how	much	9100
-how	about	8900
-how	many	8700
-how	do	8500
-how	is	8400
-i	am	9600
-i	have	9400
-i	think	9200
-i	will	9100
-i	can	9000
-i	want	8900
-i	need	8800
-i	don't	8700
-i	love	8600
-i'm	not	9300
-i'm	so	9100
-i'm	sorry	9000
-i'm	good	8800
-i'm	ready	8600
-i'm	on	8400
-in	the	9600
-ios	app	9200
-it	is	9600
-it	was	9200
-it	will	9000
-it	works	8800
-it	looks	8600
-it's	a	9400
-it's	not	9200
-it's	so	9000
-it's	ok	8800
-it's	great	8600
-keyboard	extension	9400
-let	me	9700
-let	us	9000
-let	you	8800
-let	it	8400
-let's	go	9500
-let's	do	9200
-let's	see	9000
-let's	meet	8800
-let's	try	8600
-looking	forward	9500
-looks	good	9500
-make	sure	9500
-need	to	9600
-new	year	9400
-nice	to	9500
-nice	work	8800
-nice	!	8600
-no	problem	9600
-no	worries	9200
-no	way	8800
-of	course	9600
-on	the	9500
-please	let	9300
-please	check	9100
-please	send	8900
-please	help	8700
-please	wait	8500
-please	try	8300
-right	now	9600
-see	you	9700
-see	the	8600
-see	if	8400
-soon	as	9400
-sorry	for	9400
-sorry	about	9200
-sorry	to	9000
-sorry	,	8800
-sorry	!	8400
-sounds	good	9600
-sounds	great	9400
-thank	you	9900
-thanks	for	9400
-thanks	a	9200
-thanks	so	9000
-that	is	9500
-that	was	9100
-that	sounds	8900
-that	would	8700
-that's	great	9400
-that's	awesome	9200
-that's	right	9000
-that's	why	8800
-that's	true	8600
-this	is	9600
-this	one	9100
-this	week	8800
-this	morning	8600
-to	the	9400
-to	be	9200
-to	do	9000
-try	to	9400
-want	to	9600
-we	are	9500
-we	can	9300
-we	have	9100
-we	need	8900
-we	will	8700
-we	should	8500
-what	is	9500
-what	are	9200
-what	do	9000
-what	about	8800
-what	time	8600
-what	happened	8400
-when	is	9200
-when	will	9000
-when	do	8800
-when	you	8600
-where	are	9300
-where	is	9200
-where	do	8800
-where	can	8500
-why	not	9400
-why	is	9000
-why	do	8800
-why	are	8600
-works	great	9200
-would	you	9500
-would	be	9300
-would	like	9100
-you	are	9500
-you	can	9200
-you	know	9000
-you	have	8800
-you	want	8600
-you	too	8500
-you	!	8200
+a	lot,good,great,few,little,new
+are	you,we,they,going,ready
+as	soon,well,a,much,long
+at	the,home,work,all,least
+by	the,now,tomorrow,way
+can	you,i,we,be,do,help
+could	you,be,we,i,have
+do	you,not,it,that,we
+don't	know,worry,think,have,want,forget
+for	sure,the,you,me,now,example
+forward	to,it,this
+going	to,home,out,well
+good	morning,night,idea,luck,job,afternoon,to
+happy	birthday,new,to,for
+have	a,to,fun,been,you
+he	is,was,has,will,can
+hello	world,,,!,there
+hey	there,,,!
+hi	there,,,!
+how	are,to,much,about,many,do,is
+i	am,have,think,will,can,want,need,don't
+i'm	not,so,sorry,good,ready,on,going
+in	the,a,this,my,front
+it	is,was,will,works,looks,seems
+it's	a,not,so,ok,great,fine,good
+let	me,us,you,them,it
+let's	go,do,see,meet,try,get,start
+looking	forward,for,at,good
+looks	good,great,like,nice
+lot	of,better,more
+make	sure,it,sense,a
+my	way,friend,phone,time,best
+need	to,some,help,a,more
+new	year,version,one,update
+nice	to,work,job,day,!
+no	problem,worries,way,thanks,one
+of	course,the,my,this,all
+on	the,my,time,it,this
+please	let,check,send,help,wait,try,make
+right	now,away,here,there,!
+see	you,the,if,what,how
+she	is,was,has,will,can
+should	be,we,i,have,do
+soon	as,!,.
+sorry	for,about,to,,,!
+sounds	good,great,like,awesome
+take	care,a,it,your,time
+thank	you,god,goodness,them
+thanks	for,a,so,again,!
+that	is,was,sounds,would,looks
+that's	great,awesome,right,why,true,fine,cool
+they	are,have,will,can,were
+this	is,one,week,morning,weekend,time
+to	the,be,do,go,get,see,you
+try	to,it,again,this
+want	to,some,a,it,you
+we	are,can,have,need,will,should
+what	is,are,do,about,time,happened,?
+when	is,will,do,are,did,you
+where	are,is,do,can,did,?
+who	is,are,was,can,knows,?
+why	not,is,do,are,did,?
+works	great,well,for,fine
+would	you,be,like,love,have
+you	are,can,know,have,want,too,!,?

@@ -1,9 +1,9 @@
 import UIKit
 
-/// Companion Number 9-Grid (数字九宫格) in dark frosted glass style.
-/// Left column: % - + ×
+/// Companion Number 9-Grid matching Sogou iOS dark frosted screenshot:
+/// Left unified pill column: % - + × (with subtle hairline dividers)
 /// Middle 3x3: 1 2 3 / 4 5 6 / 7 8 9
-/// Right column: 退格 . @
+/// Right column: ⌫ . @
 /// Bottom row: 符 返回 0 空格 回车
 public final class NumpadKeyboardView: UIView {
 
@@ -21,7 +21,9 @@ public final class NumpadKeyboardView: UIView {
     private let leftSymbols = ["%", "-", "+", "×"]
     private let digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
 
+    private let leftColumnContainer = UIView()
     private var leftButtons: [KeyCapButton] = []
+    private var leftDividers: [UIView] = []
     private var digitButtons: [KeyCapButton] = []
 
     private let backspaceButton = KeyCapButton()
@@ -46,15 +48,26 @@ public final class NumpadKeyboardView: UIView {
     }
 
     private func buildKeys() {
+        leftColumnContainer.backgroundColor = KeyboardTheme.keyFunctionFill
+        leftColumnContainer.layer.cornerRadius = KeyboardTheme.keyCornerRadius
+        leftColumnContainer.clipsToBounds = true
+        addSubview(leftColumnContainer)
+
         leftButtons = leftSymbols.map { sym in
             let btn = KeyCapButton()
-            btn.keyStyle = .function
+            btn.keyStyle = .borderless
             btn.showsPopup = false
             btn.primaryTitle = sym
-            btn.primaryFont = .systemFont(ofSize: 18, weight: .medium)
+            btn.primaryFont = .systemFont(ofSize: 18, weight: .regular)
             btn.onTap = { [weak self] in self?.onInsertText?(sym) }
-            addSubview(btn)
+            leftColumnContainer.addSubview(btn)
             return btn
+        }
+        for _ in 0..<(leftSymbols.count - 1) {
+            let line = UIView()
+            line.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
+            leftColumnContainer.addSubview(line)
+            leftDividers.append(line)
         }
 
         digitButtons = digits.map { digit in
@@ -62,7 +75,7 @@ public final class NumpadKeyboardView: UIView {
             btn.keyStyle = .regular
             btn.showsPopup = false
             btn.primaryTitle = digit
-            btn.primaryFont = .systemFont(ofSize: 22, weight: .regular)
+            btn.primaryFont = .systemFont(ofSize: 23, weight: .regular)
             btn.onTap = { [weak self] in self?.onInsertText?(digit) }
             addSubview(btn)
             return btn
@@ -71,8 +84,8 @@ public final class NumpadKeyboardView: UIView {
         backspaceButton.keyStyle = .function
         backspaceButton.behavior = .backspace
         backspaceButton.showsPopup = false
-        backspaceButton.primaryTitle = "⌫"
-        backspaceButton.primaryFont = .systemFont(ofSize: 19, weight: .medium)
+        backspaceButton.symbolIconPointSize = 18
+        backspaceButton.symbolIconName = "delete.left"
         backspaceButton.onTap = { [weak self] in self?.onBackspaceTap?() }
         backspaceButton.onRepeatTick = { [weak self] in self?.onBackspaceRepeat?() }
         backspaceButton.onBackspaceSwipeStart = { [weak self] in self?.onBackspaceSwipeStart?() }
@@ -83,50 +96,49 @@ public final class NumpadKeyboardView: UIView {
         dotButton.keyStyle = .function
         dotButton.showsPopup = false
         dotButton.primaryTitle = "."
-        dotButton.primaryFont = .systemFont(ofSize: 22, weight: .medium)
+        dotButton.primaryFont = .systemFont(ofSize: 22, weight: .regular)
         dotButton.onTap = { [weak self] in self?.onInsertText?(".") }
         addSubview(dotButton)
 
         atButton.keyStyle = .function
         atButton.showsPopup = false
         atButton.primaryTitle = "@"
-        atButton.primaryFont = .systemFont(ofSize: 19, weight: .medium)
+        atButton.primaryFont = .systemFont(ofSize: 19, weight: .regular)
         atButton.onTap = { [weak self] in self?.onInsertText?("@") }
         addSubview(atButton)
 
-        // Bottom row: 符 返回 0 空格 回车
         symbolButton.keyStyle = .function
         symbolButton.showsPopup = false
         symbolButton.primaryTitle = "符"
-        symbolButton.primaryFont = .systemFont(ofSize: 15.5, weight: .medium)
+        symbolButton.primaryFont = .systemFont(ofSize: 16, weight: .regular)
         symbolButton.onTap = { [weak self] in self?.onSwitchToSymbols?() }
         addSubview(symbolButton)
 
         backButton.keyStyle = .function
         backButton.showsPopup = false
         backButton.primaryTitle = "返回"
-        backButton.primaryFont = .systemFont(ofSize: 15, weight: .medium)
+        backButton.primaryFont = .systemFont(ofSize: 15.5, weight: .regular)
         backButton.onTap = { [weak self] in self?.onReturnToQwerty?() }
         addSubview(backButton)
 
         zeroButton.keyStyle = .regular
         zeroButton.showsPopup = false
         zeroButton.primaryTitle = "0"
-        zeroButton.primaryFont = .systemFont(ofSize: 22, weight: .regular)
+        zeroButton.primaryFont = .systemFont(ofSize: 23, weight: .regular)
         zeroButton.onTap = { [weak self] in self?.onInsertText?("0") }
         addSubview(zeroButton)
 
-        spaceButton.keyStyle = .regular
+        spaceButton.keyStyle = .function
         spaceButton.showsPopup = false
-        spaceButton.primaryTitle = "空格"
-        spaceButton.primaryFont = .systemFont(ofSize: 15, weight: .regular)
+        spaceButton.symbolIconPointSize = 16
+        spaceButton.symbolIconName = "space"
         spaceButton.onTap = { [weak self] in self?.onSpaceTap?() }
         addSubview(spaceButton)
 
         returnButton.keyStyle = .function
         returnButton.showsPopup = false
         returnButton.primaryTitle = "换行"
-        returnButton.primaryFont = .systemFont(ofSize: 15, weight: .medium)
+        returnButton.primaryFont = .systemFont(ofSize: 15.5, weight: .medium)
         returnButton.onTap = { [weak self] in self?.onReturnTap?() }
         addSubview(returnButton)
     }
@@ -144,24 +156,27 @@ public final class NumpadKeyboardView: UIView {
         guard totalW > 0 && totalH > 0 else { return }
 
         let sidePad: CGFloat = 5
-        let topPad: CGFloat = 6
-        let bottomPad: CGFloat = 5
-        let hGap: CGFloat = 5.5
-        let vGap: CGFloat = 6.5
+        let topPad: CGFloat = 5
+        let bottomPad: CGFloat = 4
+        let hGap: CGFloat = 6
+        let vGap: CGFloat = 7
 
         let usableW = totalW - sidePad * 2
         let rowH = floor((totalH - topPad - bottomPad - vGap * 3) / 4.0)
         let upperH = rowH * 3 + vGap * 2
 
-        let sideColW = floor((usableW - hGap * 4) * 0.175)
+        let sideColW = floor((usableW - hGap * 4) * 0.165)
         let midTotalW = usableW - sideColW * 2 - hGap * 2
         let digitW = (midTotalW - hGap * 2) / 3.0
 
-        // Left column: 4 equal-height buttons spanning upperH (% - + ×)
-        let leftBtnH = (upperH - vGap * 3) / 4.0
+        // Unified left pill column (% - + ×)
+        leftColumnContainer.frame = CGRect(x: sidePad, y: topPad, width: sideColW, height: upperH)
+        let leftBtnH = upperH / CGFloat(leftButtons.count)
         for (i, btn) in leftButtons.enumerated() {
-            let y = topPad + CGFloat(i) * (leftBtnH + vGap)
-            btn.frame = CGRect(x: sidePad, y: y, width: sideColW, height: leftBtnH)
+            btn.frame = CGRect(x: 0, y: CGFloat(i) * leftBtnH, width: sideColW, height: leftBtnH)
+        }
+        for (i, div) in leftDividers.enumerated() {
+            div.frame = CGRect(x: 8, y: CGFloat(i + 1) * leftBtnH, width: sideColW - 16, height: 0.5)
         }
 
         // Middle 3x3 digits (1-9)
@@ -174,7 +189,7 @@ public final class NumpadKeyboardView: UIView {
             btn.frame = CGRect(x: x, y: y, width: digitW, height: rowH)
         }
 
-        // Right column: 3 buttons (退格 . @)
+        // Right column (退格 . @)
         let rightX = totalW - sidePad - sideColW
         let rightButtons = [backspaceButton, dotButton, atButton]
         for (i, btn) in rightButtons.enumerated() {
@@ -185,7 +200,7 @@ public final class NumpadKeyboardView: UIView {
         // Bottom row: 符 返回 0 空格 回车
         let bottomY = topPad + upperH + vGap
         let bottomUsableW = usableW - hGap * 4
-        let ratios: [CGFloat] = [0.175, 0.195, 0.235, 0.220, 0.175]
+        let ratios: [CGFloat] = [0.165, 0.220, 0.225, 0.225, 0.165]
         let bottomButtons = [symbolButton, backButton, zeroButton, spaceButton, returnButton]
         var curX = sidePad
         for (idx, btn) in bottomButtons.enumerated() {

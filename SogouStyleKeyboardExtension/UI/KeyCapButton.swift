@@ -4,7 +4,7 @@ public enum KeyCapStyle {
     case regular
     case function
     case accent
-    case compactChip
+    case borderless
 }
 
 public enum KeyCapBehavior {
@@ -14,8 +14,13 @@ public enum KeyCapBehavior {
     case shift
 }
 
-/// Zero-latency custom key control supporting tap, swipe-up, swipe-down (Hamster-style),
-/// long-press, backspace swipe-left clear & repeat delete, spacebar cursor trackpad, and key popup bubble.
+/// Feather-light, zero-latency custom key control optimized for 120Hz fast two-thumb typing:
+/// - Explicit `shadowPath` to eliminate offscreen Core Animation shadow passes
+/// - Pre-warmed ultra-crisp micro haptic
+/// - Instant long-press punctuation trigger (0.22s, fires immediately without waiting for finger lift)
+/// - Crisp 13pt swipe-up & swipe-down gestures
+/// - Backspace left-swipe fast delete (with right-swipe restore) + long-press repeat delete
+/// - Spacebar long-press drag cursor trackpad
 public final class KeyCapButton: UIControl {
 
     private enum ActiveGesture {
@@ -54,6 +59,31 @@ public final class KeyCapButton: UIControl {
         }
     }
 
+    /// Optional SF Symbol icon rendered cleanly in the center (for Shift, Backspace, Space).
+    public var symbolIconName: String? {
+        didSet {
+            if let name = symbolIconName {
+                let config = UIImage.SymbolConfiguration(pointSize: symbolIconPointSize, weight: .regular)
+                iconView.image = UIImage(systemName: name, withConfiguration: config)
+                iconView.isHidden = false
+                primaryLabel.isHidden = true
+            } else {
+                iconView.image = nil
+                iconView.isHidden = true
+                primaryLabel.isHidden = false
+            }
+        }
+    }
+
+    public var symbolIconPointSize: CGFloat = 18.0 {
+        didSet {
+            if let name = symbolIconName {
+                let config = UIImage.SymbolConfiguration(pointSize: symbolIconPointSize, weight: .regular)
+                iconView.image = UIImage(systemName: name, withConfiguration: config)
+            }
+        }
+    }
+
     public var topHintTitle: String? {
         didSet {
             hintLabel.text = topHintTitle
@@ -70,7 +100,7 @@ public final class KeyCapButton: UIControl {
         }
     }
 
-    public var primaryFont: UIFont = .systemFont(ofSize: 20, weight: .regular) {
+    public var primaryFont: UIFont = .systemFont(ofSize: 21, weight: .regular) {
         didSet { primaryLabel.font = primaryFont }
     }
 
@@ -94,6 +124,7 @@ public final class KeyCapButton: UIControl {
     public var onTrackpadEnd: (() -> Void)?
 
     private let primaryLabel = UILabel()
+    private let iconView = UIImageView()
     private let hintLabel = UILabel()
     private let bottomHintLabel = UILabel()
     private var popupView: UIView?
@@ -101,6 +132,7 @@ public final class KeyCapButton: UIControl {
 
     private var touchStartPoint: CGPoint = .zero
     private var activeGesture: ActiveGesture = .primary
+    private var didFireLongPressImmediately: Bool = false
     private var isSwipeLeftClearActive: Bool = false
     private var backspaceSwipeLastX: CGFloat = 0
     private var backspaceSwipeAccumX: CGFloat = 0
@@ -113,8 +145,16 @@ public final class KeyCapButton: UIControl {
 
     private var longPressTimer: Timer?
     private var repeatTimer: Timer?
-    private static let hapticLight = UIImpactFeedbackGenerator(style: .light)
-    private static let hapticSelection = UISelectionFeedbackGenerator()
+    private static let hapticLight: UIImpactFeedbackGenerator = {
+        let g = UIImpactFeedbackGenerator(style: .light)
+        g.prepare()
+        return g
+    }()
+    private static let hapticSelection: UISelectionFeedbackGenerator = {
+        let g = UISelectionFeedbackGenerator()
+        g.prepare()
+        return g
+    }()
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -131,7 +171,6 @@ public final class KeyCapButton: UIControl {
         dismissPopup()
     }
 
-    /// Triggers the primary tap action programmatically (used by transparent overlay handwriting passthrough).
     public func triggerProgrammaticTap() {
         triggerLightHaptic()
         onTap?()
@@ -140,14 +179,13 @@ public final class KeyCapButton: UIControl {
     private func setupView() {
         isExclusiveTouch = false
         layer.cornerRadius = KeyboardTheme.keyCornerRadius
-        layer.borderWidth = 0.5
-        layer.borderColor = KeyboardTheme.keyActiveBorder.cgColor
+        layer.borderWidth = 0
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOffset = CGSize(width: 0, height: 1)
-        layer.shadowOpacity = 0.42
-        layer.shadowRadius = 0.8
+        layer.shadowOpacity = 0.24
+        layer.shadowRadius = 0.3
 
-        hintLabel.font = .systemFont(ofSize: 9.5, weight: .medium)
+        hintLabel.font = .systemFont(ofSize: 9.5, weight: .regular)
         hintLabel.textColor = KeyboardTheme.secondaryHintText
         hintLabel.textAlignment = .center
         hintLabel.isUserInteractionEnabled = false
@@ -169,11 +207,26 @@ public final class KeyCapButton: UIControl {
         primaryLabel.isUserInteractionEnabled = false
         addSubview(primaryLabel)
 
+        iconView.contentMode = .center
+        iconView.tintColor = KeyboardTheme.primaryText
+        iconView.isUserInteractionEnabled = false
+        iconView.isHidden = true
+        addSubview(iconView)
+
         updateAppearance()
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
+        // Explicit shadowPath prevents Core Animation offscreen rendering (crucial for light 120Hz feel!)
+        if keyStyle == .borderless {
+            layer.shadowOpacity = 0
+            layer.shadowPath = nil
+        } else {
+            layer.shadowOpacity = 0.24
+            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
+        }
+        iconView.frame = bounds
         updateLayoutForHints()
     }
 
@@ -188,16 +241,16 @@ public final class KeyCapButton: UIControl {
         if !showTop && !showBottom {
             primaryLabel.frame = CGRect(x: 2, y: 0, width: w - 4, height: h)
         } else if showTop && !showBottom {
-            let hintH: CGFloat = min(13, h * 0.30)
+            let hintH: CGFloat = min(13, h * 0.29)
             hintLabel.frame = CGRect(x: 1, y: 2.5, width: w - 2, height: hintH)
-            primaryLabel.frame = CGRect(x: 1, y: hintH - 1, width: w - 2, height: h - hintH)
+            primaryLabel.frame = CGRect(x: 1, y: hintH - 1.5, width: w - 2, height: h - hintH + 0.5)
         } else if !showTop && showBottom {
-            let botH: CGFloat = min(11, h * 0.25)
+            let botH: CGFloat = min(11, h * 0.24)
             primaryLabel.frame = CGRect(x: 1, y: 1, width: w - 2, height: h - botH - 1)
             bottomHintLabel.frame = CGRect(x: 1, y: h - botH - 1.5, width: w - 2, height: botH)
         } else {
-            let topH: CGFloat = min(12, h * 0.27)
-            let botH: CGFloat = min(10.5, h * 0.23)
+            let topH: CGFloat = min(12, h * 0.26)
+            let botH: CGFloat = min(10.5, h * 0.22)
             hintLabel.frame = CGRect(x: 1, y: 2, width: w - 2, height: topH)
             primaryLabel.frame = CGRect(x: 1, y: topH - 1, width: w - 2, height: h - topH - botH + 1)
             bottomHintLabel.frame = CGRect(x: 1, y: h - botH - 1.5, width: w - 2, height: botH)
@@ -208,11 +261,18 @@ public final class KeyCapButton: UIControl {
         if isSwipeLeftClearActive {
             backgroundColor = KeyboardTheme.keyDangerHighlight
             primaryLabel.textColor = .white
+            iconView.tintColor = .white
             return
         }
         if isTrackpadActive {
             backgroundColor = KeyboardTheme.keyTrackpadFill
-            primaryLabel.textColor = KeyboardTheme.candidateAccent
+            primaryLabel.textColor = .white
+            iconView.tintColor = .white
+            return
+        }
+        if didFireLongPressImmediately {
+            backgroundColor = KeyboardTheme.keyInstantFlashFill
+            hintLabel.textColor = KeyboardTheme.secondaryHintActive
             return
         }
 
@@ -222,14 +282,14 @@ public final class KeyCapButton: UIControl {
             fill = isHighlighted ? KeyboardTheme.keyNormalHighlight : KeyboardTheme.keyNormalFill
         case .function:
             if isToggledOn {
-                fill = UIColor(white: 1.0, alpha: 0.30)
+                fill = UIColor(white: 1.0, alpha: 0.34)
             } else {
                 fill = isHighlighted ? KeyboardTheme.keyFunctionHighlight : KeyboardTheme.keyFunctionFill
             }
         case .accent:
             fill = isHighlighted ? KeyboardTheme.keyAccentHighlight : KeyboardTheme.keyAccentFill
-        case .compactChip:
-            fill = isHighlighted ? KeyboardTheme.keyNormalHighlight : UIColor(white: 1.0, alpha: 0.12)
+        case .borderless:
+            fill = isHighlighted ? UIColor(white: 1.0, alpha: 0.14) : .clear
         }
 
         backgroundColor = fill
@@ -242,6 +302,7 @@ public final class KeyCapButton: UIControl {
         if primaryAttributedTitle == nil {
             primaryLabel.textColor = (activeGesture != .primary) ? KeyboardTheme.mutedText : KeyboardTheme.primaryText
         }
+        iconView.tintColor = KeyboardTheme.primaryText
     }
 
     // MARK: - Touch Handling
@@ -253,6 +314,7 @@ public final class KeyCapButton: UIControl {
         cancelTimers()
         touchStartPoint = touch.location(in: self)
         activeGesture = .primary
+        didFireLongPressImmediately = false
         isSwipeLeftClearActive = false
         backspaceSwipeLastX = touchStartPoint.x
         backspaceSwipeAccumX = 0
@@ -275,19 +337,20 @@ public final class KeyCapButton: UIControl {
             }
             let hasLongPressAction = (onLongPress != nil) || (secondaryOutput != nil && onSecondary != nil)
             if hasLongPressAction {
-                let dur = max(0.20, min(0.65, cfg.longPressDuration))
+                // Fast, crisp long-press (default 0.22s) that fires IMMEDIATELY!
+                let dur = max(0.16, min(0.55, cfg.longPressDuration))
                 longPressTimer = Timer.scheduledTimer(withTimeInterval: dur, repeats: false) { [weak self] _ in
-                    self?.activateLongPressGesture()
+                    self?.fireImmediateLongPress()
                 }
             }
 
         case .backspace:
-            longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.34, repeats: false) { [weak self] _ in
+            longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.30, repeats: false) { [weak self] _ in
                 self?.startBackspaceRepeat()
             }
 
         case .spaceTrackpad:
-            longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.24, repeats: false) { [weak self] _ in
+            longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.22, repeats: false) { [weak self] _ in
                 self?.enterTrackpadMode()
             }
 
@@ -299,11 +362,13 @@ public final class KeyCapButton: UIControl {
     public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesMoved(touches, with: event)
         guard let touch = touches.first else { return }
+        if didFireLongPressImmediately { return }
+
         let loc = touch.location(in: self)
         let dx = loc.x - touchStartPoint.x
         let dy = loc.y - touchStartPoint.y
         let cfg = CustomConfigStore.shared.config
-        let threshold = max(12.0, min(32.0, cfg.swipeThreshold))
+        let threshold = max(10.0, min(28.0, cfg.swipeThreshold))
 
         switch behavior {
         case .standard:
@@ -337,23 +402,22 @@ public final class KeyCapButton: UIControl {
 
         case .backspace:
             if repeatTimer == nil {
-                if !isSwipeLeftClearActive && dx <= -18 {
+                if !isSwipeLeftClearActive && dx <= -16 {
                     longPressTimer?.invalidate()
                     longPressTimer = nil
                     isSwipeLeftClearActive = true
                     backspaceSwipeLastX = loc.x
                     backspaceSwipeAccumX = 0
                     backspaceSwipeTotalSteps = 0
-                    primaryLabel.text = "快删"
                     updateAppearance()
                     triggerSelectionHaptic()
                     onBackspaceSwipeStart?()
                 }
                 if isSwipeLeftClearActive {
-                    let deltaX = backspaceSwipeLastX - loc.x // positive = moving left (delete), negative = moving right (undo)
+                    let deltaX = backspaceSwipeLastX - loc.x
                     backspaceSwipeLastX = loc.x
                     backspaceSwipeAccumX += deltaX
-                    let stepDist: CGFloat = 11.0
+                    let stepDist: CGFloat = 10.5
                     let steps = Int(backspaceSwipeAccumX / stepDist)
                     if steps != 0 {
                         backspaceSwipeAccumX -= CGFloat(steps) * stepDist
@@ -365,14 +429,14 @@ public final class KeyCapButton: UIControl {
             }
 
         case .spaceTrackpad:
-            if !isTrackpadActive && abs(dx) >= 18 {
+            if !isTrackpadActive && abs(dx) >= 16 {
                 enterTrackpadMode()
             }
             if isTrackpadActive {
                 let delta = loc.x - lastTrackpadX
                 lastTrackpadX = loc.x
                 trackpadAccumulatedX += delta
-                let stepThreshold: CGFloat = 10.5
+                let stepThreshold: CGFloat = 10.0
                 let steps = Int(trackpadAccumulatedX / stepThreshold)
                 if steps != 0 {
                     trackpadAccumulatedX -= CGFloat(steps) * stepThreshold
@@ -391,6 +455,7 @@ public final class KeyCapButton: UIControl {
         let hadRepeat = (repeatTimer != nil)
         let wasSwipeClear = isSwipeLeftClearActive
         let wasTrackpad = isTrackpadActive
+        let alreadyFiredLP = didFireLongPressImmediately
         let finalGesture = activeGesture
 
         cancelTimers()
@@ -398,29 +463,24 @@ public final class KeyCapButton: UIControl {
 
         isHighlighted = false
         activeGesture = .primary
+        didFireLongPressImmediately = false
         isSwipeLeftClearActive = false
-        backspaceSwipeLastX = touchStartPoint.x
-        backspaceSwipeAccumX = 0
-        backspaceSwipeTotalSteps = 0
         isTrackpadActive = false
-        if primaryAttributedTitle == nil {
+        if primaryAttributedTitle == nil && symbolIconName == nil {
             primaryLabel.text = primaryTitle
         }
         updateAppearance()
 
         switch behavior {
         case .standard:
+            if alreadyFiredLP { return }
             switch finalGesture {
             case .swipeUp:
                 onSecondary?()
             case .swipeDown:
                 onSwipeDown?()
             case .longPress:
-                if let lp = onLongPress {
-                    lp()
-                } else {
-                    onSecondary?()
-                }
+                if let lp = onLongPress { lp() } else { onSecondary?() }
             case .primary:
                 onTap?()
             }
@@ -445,7 +505,7 @@ public final class KeyCapButton: UIControl {
 
         case .shift:
             let now = Date().timeIntervalSince1970
-            if now - lastTapTimestamp < 0.30, let doubleTap = onDoubleTap {
+            if now - lastTapTimestamp < 0.28, let doubleTap = onDoubleTap {
                 lastTapTimestamp = 0
                 doubleTap()
             } else {
@@ -462,12 +522,12 @@ public final class KeyCapButton: UIControl {
         dismissPopup()
         isHighlighted = false
         activeGesture = .primary
+        didFireLongPressImmediately = false
         isSwipeLeftClearActive = false
-        backspaceSwipeLastX = touchStartPoint.x
         backspaceSwipeAccumX = 0
         backspaceSwipeTotalSteps = 0
         isTrackpadActive = false
-        if primaryAttributedTitle == nil {
+        if primaryAttributedTitle == nil && symbolIconName == nil {
             primaryLabel.text = primaryTitle
         }
         updateAppearance()
@@ -478,13 +538,20 @@ public final class KeyCapButton: UIControl {
 
     // MARK: - Gesture Helpers
 
-    private func activateLongPressGesture() {
-        guard activeGesture == .primary else { return }
+    /// Fires long-press symbol IMMEDIATELY when hold threshold (0.22s) hits — zero sluggish waiting!
+    private func fireImmediateLongPress() {
+        guard activeGesture == .primary, !didFireLongPressImmediately else { return }
+        didFireLongPressImmediately = true
         activeGesture = .longPress
         updateAppearance()
         triggerSelectionHaptic()
         if let label = longPressOutput ?? secondaryOutput {
             updatePopup(text: label, accented: true)
+        }
+        if let lp = onLongPress {
+            lp()
+        } else {
+            onSecondary?()
         }
     }
 
@@ -492,16 +559,16 @@ public final class KeyCapButton: UIControl {
         guard !isSwipeLeftClearActive else { return }
         onRepeatTick?()
         repeatTickCount = 1
-        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] timer in
+        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.072, repeats: true) { [weak self] timer in
             guard let self = self else {
                 timer.invalidate()
                 return
             }
             self.repeatTickCount += 1
             self.onRepeatTick?()
-            if self.repeatTickCount == 12 {
+            if self.repeatTickCount == 10 {
                 timer.invalidate()
-                self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.048, repeats: true) { [weak self] inner in
+                self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.044, repeats: true) { [weak self] inner in
                     guard let self = self else {
                         inner.invalidate()
                         return
@@ -517,7 +584,6 @@ public final class KeyCapButton: UIControl {
         longPressTimer?.invalidate()
         longPressTimer = nil
         isTrackpadActive = true
-        primaryLabel.text = "◀ 拖动移动光标 ▶"
         updateAppearance()
         triggerSelectionHaptic()
         onTrackpadStart?()
@@ -530,7 +596,7 @@ public final class KeyCapButton: UIControl {
         repeatTimer = nil
     }
 
-    // MARK: - Popup Preview Bubble
+    // MARK: - Lightweight Popup (zero heavy shadow blur)
 
     private func showPopup(text: String) {
         guard showsPopup && CustomConfigStore.shared.config.showKeyPopup else { return }
@@ -538,31 +604,25 @@ public final class KeyCapButton: UIControl {
         dismissPopup()
 
         let keyRectInHost = convert(bounds, to: host)
-        let bubbleWidth = max(bounds.width * 1.38, 44)
-        let bubbleHeight: CGFloat = 52
+        let bubbleWidth = max(bounds.width * 1.28, 42)
+        let bubbleHeight: CGFloat = 48
         let centerX = min(max(keyRectInHost.midX, bubbleWidth / 2 + 4), host.bounds.width - bubbleWidth / 2 - 4)
         let bubbleFrame = CGRect(
             x: centerX - bubbleWidth / 2,
-            y: keyRectInHost.minY - bubbleHeight - 6,
+            y: keyRectInHost.minY - bubbleHeight - 5,
             width: bubbleWidth,
             height: bubbleHeight
         )
 
         let bubble = UIView(frame: bubbleFrame)
         bubble.backgroundColor = KeyboardTheme.popupFill
-        bubble.layer.cornerRadius = 10
-        bubble.layer.borderWidth = 0.8
-        bubble.layer.borderColor = KeyboardTheme.popupBorder.cgColor
-        bubble.layer.shadowColor = UIColor.black.cgColor
-        bubble.layer.shadowOpacity = 0.45
-        bubble.layer.shadowOffset = CGSize(width: 0, height: 3)
-        bubble.layer.shadowRadius = 6
+        bubble.layer.cornerRadius = 9
         bubble.isUserInteractionEnabled = false
 
         let label = UILabel(frame: bubble.bounds)
         label.text = text
         label.textAlignment = .center
-        label.font = .systemFont(ofSize: text.count > 1 ? 18 : 27, weight: .medium)
+        label.font = .systemFont(ofSize: text.count > 1 ? 17 : 25, weight: .regular)
         label.textColor = KeyboardTheme.primaryText
         bubble.addSubview(label)
 
@@ -576,7 +636,7 @@ public final class KeyCapButton: UIControl {
             showPopup(text: text)
         }
         popupLabel?.text = text
-        popupLabel?.font = .systemFont(ofSize: text.count > 1 ? 18 : 27, weight: .medium)
+        popupLabel?.font = .systemFont(ofSize: text.count > 1 ? 17 : 25, weight: .regular)
         popupLabel?.textColor = accented ? KeyboardTheme.secondaryHintActive : KeyboardTheme.primaryText
     }
 
@@ -596,7 +656,7 @@ public final class KeyCapButton: UIControl {
 
     private func triggerLightHaptic() {
         guard KeyboardSettings.shared.hapticFeedbackEnabled else { return }
-        Self.hapticLight.impactOccurred(intensity: 0.55)
+        Self.hapticLight.impactOccurred(intensity: 0.36)
     }
 
     private func triggerSelectionHaptic() {

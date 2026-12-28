@@ -53,8 +53,8 @@ public final class HandwritingKeyboardView: UIView {
         backspaceButton.keyStyle = .function
         backspaceButton.behavior = .backspace
         backspaceButton.showsPopup = false
-        backspaceButton.primaryTitle = "⌫"
-        backspaceButton.primaryFont = .systemFont(ofSize: 18, weight: .medium)
+        backspaceButton.symbolIconPointSize = 18
+        backspaceButton.symbolIconName = "delete.left"
         backspaceButton.onTap = { [weak self] in
             guard let self = self else { return }
             if self.canvasView.hasInk {
@@ -141,8 +141,8 @@ public final class HandwritingKeyboardView: UIView {
 
         spaceButton.keyStyle = .regular
         spaceButton.showsPopup = false
-        spaceButton.primaryTitle = "空格"
-        spaceButton.primaryFont = .systemFont(ofSize: 14, weight: .regular)
+        spaceButton.symbolIconPointSize = 16
+        spaceButton.symbolIconName = "space"
         spaceButton.onTap = { [weak self] in self?.onSpaceTap?() }
         addSubview(spaceButton)
 

@@ -20,12 +20,14 @@ public final class KeyboardViewController: UIInputViewController {
     private let numpadView = NumpadKeyboardView()
     private let symbolView = SymbolKeyboardView()
     private let handwritingView = HandwritingKeyboardView()
+    private let drawerView = KeyboardDrawerView()
     private let expandedOverlay = ExpandedCandidatesOverlayView()
 
     private var heightConstraint: NSLayoutConstraint?
     private var panelMode: PanelMode = .qwerty
     private var shiftState: ShiftState = .lowercase
     private var isCandidatesExpanded: Bool = false
+    private var isDrawerOpen: Bool = false
     private var isOverlayHandwritingEnabled: Bool = false
     private var activeHandwritingCandidates: [Candidate] = []
     private var swipeDeletedStack: [String] = []
@@ -46,7 +48,6 @@ public final class KeyboardViewController: UIInputViewController {
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         reloadCustomization()
-        candidateBar.refreshSchemeBadge()
         refreshReturnKeyAppearance()
         if !engine.isComposing && activeHandwritingCandidates.isEmpty {
             let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
@@ -70,6 +71,7 @@ public final class KeyboardViewController: UIInputViewController {
         overlayHandwritingCanvas.frame = bodyFrame
         numpadView.frame = bodyFrame
         handwritingView.frame = bodyFrame
+        drawerView.frame = bodyFrame
         expandedOverlay.frame = bodyFrame
         symbolView.frame = bounds
     }
@@ -112,6 +114,9 @@ public final class KeyboardViewController: UIInputViewController {
         view.addSubview(handwritingView)
         view.addSubview(symbolView)
 
+        drawerView.isHidden = true
+        view.addSubview(drawerView)
+
         expandedOverlay.isHidden = true
         view.addSubview(expandedOverlay)
     }
@@ -121,43 +126,46 @@ public final class KeyboardViewController: UIInputViewController {
         let cfg = CustomConfigStore.shared.config
         qwertyView.applyCustomConfig(cfg)
         darkTintView.backgroundColor = UIColor(
-            red: 0.07,
-            green: 0.08,
+            red: 0.08,
+            green: 0.09,
             blue: 0.11,
-            alpha: CGFloat(max(0.40, min(0.88, cfg.glassDarkness)))
+            alpha: CGFloat(max(0.08, min(0.75, cfg.glassDarkness)))
         )
         let targetHeight = KeyboardTheme.candidateBarHeight + cfg.heightPreset.rowsHeight
         if heightConstraint?.constant != targetHeight {
             heightConstraint?.constant = targetHeight
             view.setNeedsLayout()
         }
+        drawerView.refreshState(
+            isHandwritingPanel: panelMode == .handwriting,
+            isOverlayEnabled: isOverlayHandwritingEnabled
+        )
     }
 
     private func wireCallbacks() {
-        // Candidate Bar
+        // Candidate Bar (single left icon toggles Hamster-style drawer!)
         candidateBar.onSelectCandidate = { [weak self] candidate in
             self?.commitCandidate(candidate)
+        }
+        candidateBar.onToggleDrawer = { [weak self] in
+            self?.toggleDrawer()
         }
         candidateBar.onToggleExpandCandidates = { [weak self] in
             self?.toggleExpandedCandidates()
         }
-        candidateBar.onCycleScheme = { [weak self] in
-            self?.cyclePinyinScheme()
-        }
-        candidateBar.onToggleHandwritingPanel = { [weak self] in
-            guard let self = self else { return }
-            if self.panelMode == .handwriting {
-                self.applyPanelMode(.qwerty)
-            } else {
-                self.commitTopIfComposing()
-                self.applyPanelMode(.handwriting)
-            }
-        }
-        candidateBar.onToggleOverlayHandwriting = { [weak self] in
-            self?.toggleOverlayHandwriting()
-        }
         candidateBar.onDismissKeyboard = { [weak self] in
             self?.dismissKeyboard()
+        }
+
+        // Hamster-style Integrated 2x4 Drawer
+        drawerView.onAction = { [weak self] action in
+            self?.handleDrawerAction(action)
+        }
+        drawerView.onInsertPresetPhrase = { [weak self] text in
+            self?.handleDirectSymbolInsertion(text)
+        }
+        drawerView.onClose = { [weak self] in
+            self?.setDrawerOpen(false)
         }
 
         // Expanded Candidate Grid
@@ -218,7 +226,7 @@ public final class KeyboardViewController: UIInputViewController {
             self?.handleSpaceTap()
         }
         qwertyView.onSpaceTrackpadStart = { [weak self] in
-            self?.candidateBar.showStatusMessage("光标移动模式：左右拖动定位")
+            self?.candidateBar.showStatusMessage("左右拖动移动光标")
         }
         qwertyView.onSpaceTrackpadMove = { [weak self] offset in
             self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
@@ -240,7 +248,7 @@ public final class KeyboardViewController: UIInputViewController {
             self?.handleReturnTap()
         }
 
-        // Transparent Overlay Handwriting Canvas (Sogou-style 键盘叠写)
+        // Transparent Overlay Handwriting Canvas
         overlayHandwritingCanvas.onPassthroughTap = { [weak self] point in
             guard let self = self else { return }
             if let keyBtn = self.qwertyView.keyButton(at: point) {
@@ -360,11 +368,12 @@ public final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    // MARK: - Panel & State Management
+    // MARK: - Panel, Drawer & State Management
 
     private func applyPanelMode(_ mode: PanelMode) {
         panelMode = mode
         setCandidatesExpanded(false)
+        setDrawerOpen(false)
         clearAllHandwritingState()
 
         candidateBar.isHidden = (mode == .symbols)
@@ -374,10 +383,83 @@ public final class KeyboardViewController: UIInputViewController {
         handwritingView.isHidden = (mode != .handwriting)
         symbolView.isHidden = (mode != .symbols)
 
-        candidateBar.updateHandwritingBadges(
+        drawerView.refreshState(
             isHandwritingPanel: mode == .handwriting,
             isOverlayEnabled: isOverlayHandwritingEnabled
         )
+        candidateBar.setDrawerOpen(false, overlayActive: isOverlayHandwritingEnabled)
+    }
+
+    private func toggleDrawer() {
+        setDrawerOpen(!isDrawerOpen)
+    }
+
+    private func setDrawerOpen(_ open: Bool) {
+        isDrawerOpen = open
+        if open {
+            setCandidatesExpanded(false)
+            drawerView.resetToGrid()
+            drawerView.refreshState(
+                isHandwritingPanel: panelMode == .handwriting,
+                isOverlayEnabled: isOverlayHandwritingEnabled
+            )
+        }
+        drawerView.isHidden = !open
+        candidateBar.setDrawerOpen(open, overlayActive: isOverlayHandwritingEnabled)
+    }
+
+    private func handleDrawerAction(_ action: KeyboardDrawerView.DrawerAction) {
+        switch action {
+        case .cycleScheme:
+            let next = KeyboardSettings.shared.cyclePinyinScheme()
+            drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
+            flashToast("已切换方案：\(next.displayName)")
+
+        case .handwritingPanel:
+            setDrawerOpen(false)
+            if panelMode == .handwriting {
+                applyPanelMode(.qwerty)
+            } else {
+                commitTopIfComposing()
+                applyPanelMode(.handwriting)
+            }
+
+        case .overlayHandwriting:
+            setDrawerOpen(false)
+            if panelMode != .qwerty { applyPanelMode(.qwerty) }
+            toggleOverlayHandwriting()
+
+        case .presetPhrases:
+            drawerView.showPresetPhrasesList()
+
+        case .fuzzyPinyin:
+            let next = !KeyboardSettings.shared.fuzzyPinyinEnabled
+            KeyboardSettings.shared.fuzzyPinyinEnabled = next
+            drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
+            flashToast(next ? "已开启模糊音" : "已关闭模糊音")
+
+        case .backspaceMode:
+            let next: BackspaceSwipeLeftMode = (CustomConfigStore.shared.config.backspaceSwipeMode == .slideFastDelete)
+                ? .deleteToPunctuation
+                : .slideFastDelete
+            CustomConfigStore.shared.update { $0.backspaceSwipeMode = next }
+            drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
+            flashToast("退格左滑：\(next.displayName)")
+
+        case .swipeDownToggle:
+            let next = !CustomConfigStore.shared.config.enableSwipeDown
+            CustomConfigStore.shared.update { $0.enableSwipeDown = next }
+            reloadCustomization()
+            flashToast(next ? "已开启仓风下划手势" : "已关闭下划手势")
+
+        case .heightPreset:
+            let all = KeyboardHeightPreset.allCases
+            let cur = CustomConfigStore.shared.config.heightPreset
+            let next = all[((all.firstIndex(of: cur) ?? 0) + 1) % all.count]
+            CustomConfigStore.shared.update { $0.heightPreset = next }
+            reloadCustomization()
+            flashToast("键盘高度：\(next.displayName)")
+        }
     }
 
     private func toggleOverlayHandwriting() {
@@ -385,16 +467,17 @@ public final class KeyboardViewController: UIInputViewController {
         overlayHandwritingCanvas.clearCanvas()
         activeHandwritingCandidates = []
         overlayHandwritingCanvas.isHidden = !(panelMode == .qwerty && isOverlayHandwritingEnabled)
-        candidateBar.updateHandwritingBadges(
+        drawerView.refreshState(
             isHandwritingPanel: panelMode == .handwriting,
             isOverlayEnabled: isOverlayHandwritingEnabled
         )
+        candidateBar.setDrawerOpen(isDrawerOpen, overlayActive: isOverlayHandwritingEnabled)
+        flashToast(isOverlayHandwritingEnabled ? "键盘叠写已开启：点按打字 / 拖动即手写" : "键盘叠写已关闭")
+    }
 
-        let msg = isOverlayHandwritingEnabled
-            ? "键盘叠写已开启：点按打字 / 滑动手写"
-            : "键盘叠写已关闭：恢复上划/下划手势"
-        candidateBar.showStatusMessage(msg)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+    private func flashToast(_ message: String) {
+        candidateBar.showStatusMessage(message)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self = self, !self.engine.isComposing, self.activeHandwritingCandidates.isEmpty else { return }
             self.applySnapshot(self.engine.currentSnapshot())
         }
@@ -430,21 +513,12 @@ public final class KeyboardViewController: UIInputViewController {
 
     private func setCandidatesExpanded(_ expanded: Bool) {
         isCandidatesExpanded = expanded
+        if expanded { setDrawerOpen(false) }
         candidateBar.setExpanded(expanded)
         expandedOverlay.isHidden = !expanded
         if expanded {
             let list = activeHandwritingCandidates.isEmpty ? engine.currentCandidates : activeHandwritingCandidates
             expandedOverlay.setCandidates(list)
-        }
-    }
-
-    private func cyclePinyinScheme() {
-        let next = KeyboardSettings.shared.cyclePinyinScheme()
-        candidateBar.refreshSchemeBadge()
-        candidateBar.showStatusMessage("已切换拼音方案：\(next.displayName)")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
-            guard let self = self, !self.engine.isComposing, self.activeHandwritingCandidates.isEmpty else { return }
-            self.applySnapshot(self.engine.currentSnapshot())
         }
     }
 
@@ -458,15 +532,15 @@ public final class KeyboardViewController: UIInputViewController {
             return
         }
 
-        candidateBar.showStatusMessage("手写识别中…")
+        candidateBar.showStatusMessage("识别中…")
         let highAcc = CustomConfigStore.shared.config.handwritingHighAccuracy
         handwritingRecognizer.recognize(strokes: strokes, highAccuracy: highAcc) { [weak self] results in
             guard let self = self else { return }
             self.activeHandwritingCandidates = results
             if results.isEmpty {
-                self.candidateBar.updateWithHandwritingCandidates([], statusHint: "未识别，请继续书写或清屏")
+                self.candidateBar.updateWithHandwritingCandidates([], statusHint: "未识别，请继续书写")
             } else {
-                self.candidateBar.updateWithHandwritingCandidates(results, statusHint: "手写候选（点击上屏后自动联想）")
+                self.candidateBar.updateWithHandwritingCandidates(results, statusHint: "手写候选")
             }
             if self.isCandidatesExpanded {
                 self.expandedOverlay.setCandidates(results)
@@ -488,16 +562,18 @@ public final class KeyboardViewController: UIInputViewController {
         case .text(let s):
             handleDirectSymbolInsertion(s)
         case .clearComposing:
-            handleBackspaceSwipeLeftClear()
+            handleBackspaceSwipeStart()
+            handleBackspaceSwipeEnd(1)
         case .moveCursorLeft:
             textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
         case .moveCursorRight:
             textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
         case .deleteWord:
             if engine.isComposing {
-                handleBackspaceSwipeLeftClear()
+                handleBackspaceSwipeStart()
+                handleBackspaceSwipeEnd(1)
             } else {
-                for _ in 0..<2 { textDocumentProxy.deleteBackward() }
+                deleteQuickWordChunk()
                 let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
                 applySnapshot(snap)
             }
@@ -514,7 +590,8 @@ public final class KeyboardViewController: UIInputViewController {
             commitTopIfComposing()
             applyPanelMode(.numpad)
         case .cyclePinyinScheme:
-            cyclePinyinScheme()
+            let next = KeyboardSettings.shared.cyclePinyinScheme()
+            flashToast("拼音方案：\(next.displayName)")
         case .toggleLanguage:
             toggleLanguageMode()
         case .dismissKeyboard:
@@ -527,6 +604,7 @@ public final class KeyboardViewController: UIInputViewController {
     // MARK: - Input Actions
 
     private func handleLetterInput(_ letter: String) {
+        if isDrawerOpen { setDrawerOpen(false) }
         if !activeHandwritingCandidates.isEmpty {
             clearAllHandwritingState()
         }
@@ -595,7 +673,7 @@ public final class KeyboardViewController: UIInputViewController {
         if overlayHandwritingCanvas.hasInk {
             clearAllHandwritingState()
             swipeClearedComposing = true
-            candidateBar.showStatusMessage("已清空手写笔迹")
+            candidateBar.showStatusMessage("已清空笔迹")
             return
         }
 
@@ -605,16 +683,12 @@ public final class KeyboardViewController: UIInputViewController {
             )
             applySnapshot(snap)
             swipeClearedComposing = true
-            candidateBar.showStatusMessage("已清空未上屏编码")
+            candidateBar.showStatusMessage("已清空编码")
             return
         }
 
         let mode = CustomConfigStore.shared.config.backspaceSwipeMode
-        if mode == .deleteToPunctuation {
-            candidateBar.showStatusMessage("左滑松手：删除整句至标点")
-        } else {
-            candidateBar.showStatusMessage("左滑快删（松手前右滑可恢复）")
-        }
+        candidateBar.showStatusMessage(mode == .deleteToPunctuation ? "松手删整句" : "左滑快删（右滑恢复）")
     }
 
     private func handleBackspaceSwipeDelta(_ steps: Int) {
@@ -622,7 +696,6 @@ public final class KeyboardViewController: UIInputViewController {
         guard CustomConfigStore.shared.config.backspaceSwipeMode == .slideFastDelete else { return }
 
         if steps > 0 {
-            // Sliding left: fast continuous delete while recording deleted chars for right-swipe undo
             for _ in 0..<steps {
                 if let before = textDocumentProxy.documentContextBeforeInput, let lastChar = before.last {
                     swipeDeletedStack.append(String(lastChar))
@@ -631,21 +704,20 @@ public final class KeyboardViewController: UIInputViewController {
                     break
                 }
             }
-            candidateBar.showStatusMessage("左滑快删：已删 \(swipeDeletedStack.count) 字（右滑可恢复）")
+            candidateBar.showStatusMessage("已删 \(swipeDeletedStack.count) 字（右滑恢复）")
         } else if steps < 0 {
-            // Sliding right before release: restore accidentally deleted characters
             for _ in 0..<abs(steps) {
                 guard let restored = swipeDeletedStack.popLast() else { break }
                 textDocumentProxy.insertText(restored)
             }
-            candidateBar.showStatusMessage("右滑恢复中（剩余已删 \(swipeDeletedStack.count) 字）")
+            candidateBar.showStatusMessage("已恢复（剩余删 \(swipeDeletedStack.count) 字）")
         }
     }
 
     private func handleBackspaceSwipeEnd(_ totalSteps: Int) {
         if swipeClearedComposing {
             swipeClearedComposing = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let self = self, !self.engine.isComposing else { return }
                 self.applySnapshot(self.engine.currentSnapshot())
             }
@@ -656,7 +728,6 @@ public final class KeyboardViewController: UIInputViewController {
         if mode == .deleteToPunctuation {
             deleteToPreviousSentenceBoundary()
         } else if swipeDeletedStack.isEmpty && totalSteps >= 0 {
-            // Fast short flick left on Backspace: delete one word/chunk immediately
             deleteQuickWordChunk()
         }
 
@@ -676,7 +747,6 @@ public final class KeyboardViewController: UIInputViewController {
         var countToDelete = 0
 
         if let last = chars.last, last.isASCII && (last.isLetter || last.isNumber || last == "'") {
-            // Delete whole English word
             for ch in chars.reversed() {
                 if ch.isASCII && (ch.isLetter || ch.isNumber || ch == "'") {
                     countToDelete += 1
@@ -685,7 +755,6 @@ public final class KeyboardViewController: UIInputViewController {
                 }
             }
         } else {
-            // Delete up to 4 Chinese/mixed characters stopping at sentence punctuation
             let stopSet = Set<Character>(["，", "。", "？", "！", "\n", ",", ".", "?", "!"])
             for ch in chars.reversed() {
                 if countToDelete > 0 && stopSet.contains(ch) { break }
@@ -711,11 +780,6 @@ public final class KeyboardViewController: UIInputViewController {
         for _ in 0..<max(1, countToDelete) {
             textDocumentProxy.deleteBackward()
         }
-    }
-
-    private func handleBackspaceSwipeLeftClear() {
-        handleBackspaceSwipeStart()
-        handleBackspaceSwipeEnd(1)
     }
 
     private func handleSpaceTap() {

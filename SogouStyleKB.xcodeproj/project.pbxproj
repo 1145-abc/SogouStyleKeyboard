@@ -25,10 +25,12 @@
 		AF4BD5DB4C46196C50464346 /* UserHabitStore.swift */ = {isa = PBXBuildFile; fileRef = EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */; };
 		57A8BD37603D5659BA8C1EF3 /* PredictionEngine.swift */ = {isa = PBXBuildFile; fileRef = 615ABDFF486A5C29D5015293 /* PredictionEngine.swift */; };
 		45DF1E235E5C9DDF92657D18 /* InputEngine.swift */ = {isa = PBXBuildFile; fileRef = 86948002510C7C83FFC06904 /* InputEngine.swift */; };
+		F549065F29F2096B6566C482 /* TypoCorrector.swift */ = {isa = PBXBuildFile; fileRef = DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */; };
 		A224EE8D5C3687B57D75E059 /* HandwritingRecognizer.swift */ = {isa = PBXBuildFile; fileRef = 8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */; };
 		420064F736BD2F3ECE90EE2B /* KeyboardTheme.swift */ = {isa = PBXBuildFile; fileRef = 1AC1CAFA90F77A90AFE7CFEF /* KeyboardTheme.swift */; };
 		FB6E6D62FCDF1DCC76D2D742 /* KeyCapButton.swift */ = {isa = PBXBuildFile; fileRef = 718A9920CC70044205FE8B46 /* KeyCapButton.swift */; };
 		518CA0E5006CEF7E91BBD66A /* CandidateBarView.swift */ = {isa = PBXBuildFile; fileRef = A2892062F9AA3491CF32D77E /* CandidateBarView.swift */; };
+		E4B6BD7B62BF5545DE939E3D /* KeyboardDrawerView.swift */ = {isa = PBXBuildFile; fileRef = F19E28DFE43147630EA89CD5 /* KeyboardDrawerView.swift */; };
 		EE5CA3B5CD76AEFADA8C93DD /* QwertyKeyboardView.swift */ = {isa = PBXBuildFile; fileRef = 3046FA83BC6D2F5EE4FF396F /* QwertyKeyboardView.swift */; };
 		50391BEFA4DE026656B9C7BE /* NumpadKeyboardView.swift */ = {isa = PBXBuildFile; fileRef = 288BCD5BA6EEC7615D3EA94C /* NumpadKeyboardView.swift */; };
 		07920628F2C566B2943A9700 /* SymbolKeyboardView.swift */ = {isa = PBXBuildFile; fileRef = E7818845EA7AC16ECBBC622F /* SymbolKeyboardView.swift */; };
@@ -84,10 +86,12 @@
 		EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "UserHabitStore.swift"; path = "SogouStyleKeyboardExtension/Engine/UserHabitStore.swift"; sourceTree = SOURCE_ROOT; };
 		615ABDFF486A5C29D5015293 /* PredictionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "PredictionEngine.swift"; path = "SogouStyleKeyboardExtension/Engine/PredictionEngine.swift"; sourceTree = SOURCE_ROOT; };
 		86948002510C7C83FFC06904 /* InputEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "InputEngine.swift"; path = "SogouStyleKeyboardExtension/Engine/InputEngine.swift"; sourceTree = SOURCE_ROOT; };
+		DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "TypoCorrector.swift"; path = "SogouStyleKeyboardExtension/Engine/TypoCorrector.swift"; sourceTree = SOURCE_ROOT; };
 		8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "HandwritingRecognizer.swift"; path = "SogouStyleKeyboardExtension/Engine/HandwritingRecognizer.swift"; sourceTree = SOURCE_ROOT; };
 		1AC1CAFA90F77A90AFE7CFEF /* KeyboardTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyboardTheme.swift"; path = "SogouStyleKeyboardExtension/UI/KeyboardTheme.swift"; sourceTree = SOURCE_ROOT; };
 		718A9920CC70044205FE8B46 /* KeyCapButton.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyCapButton.swift"; path = "SogouStyleKeyboardExtension/UI/KeyCapButton.swift"; sourceTree = SOURCE_ROOT; };
 		A2892062F9AA3491CF32D77E /* CandidateBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "CandidateBarView.swift"; path = "SogouStyleKeyboardExtension/UI/CandidateBarView.swift"; sourceTree = SOURCE_ROOT; };
+		F19E28DFE43147630EA89CD5 /* KeyboardDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyboardDrawerView.swift"; path = "SogouStyleKeyboardExtension/UI/KeyboardDrawerView.swift"; sourceTree = SOURCE_ROOT; };
 		3046FA83BC6D2F5EE4FF396F /* QwertyKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "QwertyKeyboardView.swift"; path = "SogouStyleKeyboardExtension/UI/QwertyKeyboardView.swift"; sourceTree = SOURCE_ROOT; };
 		288BCD5BA6EEC7615D3EA94C /* NumpadKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "NumpadKeyboardView.swift"; path = "SogouStyleKeyboardExtension/UI/NumpadKeyboardView.swift"; sourceTree = SOURCE_ROOT; };
 		E7818845EA7AC16ECBBC622F /* SymbolKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "SymbolKeyboardView.swift"; path = "SogouStyleKeyboardExtension/UI/SymbolKeyboardView.swift"; sourceTree = SOURCE_ROOT; };
@@ -180,6 +184,7 @@
 				EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */,
 				615ABDFF486A5C29D5015293 /* PredictionEngine.swift */,
 				86948002510C7C83FFC06904 /* InputEngine.swift */,
+				DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */,
 				8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */,
 			);
 			name = Engine;
@@ -191,6 +196,7 @@
 				1AC1CAFA90F77A90AFE7CFEF /* KeyboardTheme.swift */,
 				718A9920CC70044205FE8B46 /* KeyCapButton.swift */,
 				A2892062F9AA3491CF32D77E /* CandidateBarView.swift */,
+				F19E28DFE43147630EA89CD5 /* KeyboardDrawerView.swift */,
 				3046FA83BC6D2F5EE4FF396F /* QwertyKeyboardView.swift */,
 				288BCD5BA6EEC7615D3EA94C /* NumpadKeyboardView.swift */,
 				E7818845EA7AC16ECBBC622F /* SymbolKeyboardView.swift */,
@@ -340,10 +346,12 @@
 				AF4BD5DB4C46196C50464346,
 				57A8BD37603D5659BA8C1EF3,
 				45DF1E235E5C9DDF92657D18,
+				F549065F29F2096B6566C482,
 				A224EE8D5C3687B57D75E059,
 				420064F736BD2F3ECE90EE2B,
 				FB6E6D62FCDF1DCC76D2D742,
 				518CA0E5006CEF7E91BBD66A,
+				E4B6BD7B62BF5545DE939E3D,
 				EE5CA3B5CD76AEFADA8C93DD,
 				50391BEFA4DE026656B9C7BE,
 				07920628F2C566B2943A9700,

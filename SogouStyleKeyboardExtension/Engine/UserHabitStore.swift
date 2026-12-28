@@ -185,7 +185,7 @@ public final class UserHabitStore {
                 self?.persistNow()
             }
             self.pendingSaveWorkItem = workItem
-            self.queue.asyncAfter(deadline: .now() + 0.6, execute: workItem)
+            self.queue.asyncAfter(deadline: .now() + 0.25, execute: workItem)
         }
     }
 

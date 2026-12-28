@@ -1,12 +1,8 @@
 import UIKit
 
-/// Companion Symbol Page with Full/Half-width switch and "更多" categorized panel (常用/中文/英文/网络).
-/// Compact layout contains:
-/// - Top bar: % & 、 …… 「 」 \ ×
-/// - Row 1: 1 2 3 4 5 6 7 8 9 0
-/// - Row 2: ~ / : ; ( ) @ “ ”
-/// - Row 3: 更多 | - _ # ? ! ， 。 | ⌫
-/// - Row 4: ABC | 123 | . | 空格 | 全/半 | 回车
+/// Minimalist Sogou-style Symbol Page & "更多" Category Panel matching screenshots:
+/// - Compact page: borderless floating top bar (% & 、 …… 「 」 \ ×), 1-0, ~ / : ; ( ) @ “ ”, 更多 | - _ # ? ! ， 。 | ⌫, ABC | 123 | . | ␣ | 全/半 | 回车
+/// - "更多" panel: left vertical sidebar (常用 / 中文 / 英文 / 网络) + right 4-col hairline grid + bottom bar (返回 | 🔒锁定 | ⌫)
 public final class SymbolKeyboardView: UIView {
 
     public var onInsertSymbol: ((String) -> Void)?
@@ -39,39 +35,46 @@ public final class SymbolKeyboardView: UIView {
             switch self {
             case .common:
                 return [
-                    "，", "。", "？", "！", "、", "：", "；", "……",
-                    "“", "”", "‘", "’", "（", "）", "【", "】",
-                    "《", "》", "「", "」", "—", "~", "·", "@",
-                    "#", "%", "&", "*", "+", "-", "=", "×",
-                    "÷", "/", "\\", "|", "^", "_", "$", "¥",
-                    "€", "£", "°", "℃", "±", "≠", "≈", "√"
+                    "$", "^", "=", "×",
+                    "-", ",", "@", "!",
+                    "*", "《", "》", "<",
+                    "\"", "，", "。", "?",
+                    "、", "：", "；", "……",
+                    "“", "”", "（", "）",
+                    "【", "】", "「", "」",
+                    "~", "—", "·", "¥"
                 ]
             case .chinese:
                 return [
-                    "，", "。", "、", "；", "：", "？", "！", "……",
-                    "——", "·", "“", "”", "‘", "’", "（", "）",
-                    "【", "】", "《", "》", "〈", "〉", "「", "」",
-                    "『", "』", "〔", "〕", "〖", "〗", "～", "￥",
-                    "※", "●", "○", "★", "☆", "◆", "◇", "■",
-                    "□", "▲", "△", "▼", "▽", "①", "②", "③"
+                    "，", "。", "、", "；",
+                    "：", "？", "！", "……",
+                    "——", "·", "“", "”",
+                    "‘", "’", "（", "）",
+                    "【", "】", "《", "》",
+                    "〈", "〉", "「", "」",
+                    "『", "』", "～", "￥",
+                    "※", "★", "☆", "●"
                 ]
             case .english:
                 return [
-                    ",", ".", "?", "!", ":", ";", "'", "\"",
-                    "(", ")", "[", "]", "{", "}", "<", ">",
-                    "-", "_", "+", "=", "*", "/", "\\", "|",
-                    "~", "`", "@", "#", "$", "%", "^", "&",
-                    "...", "->", "=>", "::", "==", "!=", "<=", ">=",
-                    "&&", "||", "++", "--", "/*", "*/", "//", "§"
+                    ",", ".", "?", "!",
+                    ":", ";", "'", "\"",
+                    "(", ")", "[", "]",
+                    "{", "}", "<", ">",
+                    "-", "_", "+", "=",
+                    "*", "/", "\\", "|",
+                    "~", "`", "@", "#",
+                    "$", "%", "^", "&"
                 ]
             case .internet:
                 return [
-                    "@", "#", "www.", ".com", ".cn", ".org", ".net", ".io",
-                    "https://", "http://", "@qq.com", "@gmail.com", "@163.com", "@icloud.com",
-                    "→", "←", "↑", "↓", "↔", "✓", "✗", "★",
-                    "♥", "♪", "⚡", "✨", "🔥", "👍", "😂", "🙏",
-                    "^_^", "QAQ", "Orz", "TvT", ">_<", "O_O", "(=^･ω･^=)", "(╯°□°）╯",
-                    "¯\\_(ツ)_/¯", "(｡•́︿•̀｡)", "(๑•̀ㅂ•́)و✧", "(*^▽^*)"
+                    "@", "#", "www.", ".com",
+                    ".cn", ".org", ".net", ".io",
+                    "https://", "@qq.com", "@gmail.com", "@icloud.com",
+                    "→", "←", "↑", "↓",
+                    "✓", "✗", "★", "♥",
+                    "^_^", "QAQ", "Orz", ">_<",
+                    "TvT", "O_O", "¯\\_(ツ)_/¯", "(*^▽^*)"
                 ]
             }
         }
@@ -108,17 +111,20 @@ public final class SymbolKeyboardView: UIView {
     private let widthModeButton = KeyCapButton()
     private let returnButton = KeyCapButton()
 
-    // "更多" categorized overlay panel
+    // "更多" categorized panel matching Screenshot 4
     private let morePanel = UIView()
-    private let moreTabsStack = UIStackView()
-    private var moreTabButtons: [UIButton] = []
-    private let moreCloseButton = UIButton(type: .system)
-    private let moreBackspaceButton = KeyCapButton()
+    private let moreSidebar = UIView()
+    private var moreSidebarButtons: [UIButton] = []
     private let moreScrollView = UIScrollView()
     private let moreGridContainer = UIView()
+    private let moreBottomBar = UIView()
+    private let moreBackButton = UIButton(type: .system)
+    private let moreLockButton = UIButton(type: .system)
+    private let moreBackspaceButton = KeyCapButton()
 
     private var isFullWidth: Bool = KeyboardSettings.shared.fullWidthSymbols
     private var isShowingMorePanel: Bool = false
+    private var isMorePanelLocked: Bool = true
     private var selectedCategory: MoreCategory = .common
 
     public override init(frame: CGRect) {
@@ -138,12 +144,13 @@ public final class SymbolKeyboardView: UIView {
     private func buildCompactPage() {
         addSubview(compactContainer)
 
+        // Borderless floating top strip (% & 、 …… 「 」 \ ×) matching Screenshot 2
         topStripButtons = topStripPairs.enumerated().map { idx, pair in
             let btn = KeyCapButton()
-            btn.keyStyle = .compactChip
+            btn.keyStyle = .borderless
             btn.showsPopup = false
             btn.primaryTitle = pair.full
-            btn.primaryFont = .systemFont(ofSize: 16, weight: .regular)
+            btn.primaryFont = .systemFont(ofSize: 18, weight: .regular)
             btn.onTap = { [weak self] in
                 guard let self = self else { return }
                 let text = self.isFullWidth ? self.topStripPairs[idx].full : self.topStripPairs[idx].half
@@ -156,9 +163,9 @@ public final class SymbolKeyboardView: UIView {
         row1Buttons = row1Digits.map { digit in
             let btn = KeyCapButton()
             btn.keyStyle = .regular
-            btn.showsPopup = true
+            btn.showsPopup = false
             btn.primaryTitle = digit
-            btn.primaryFont = .systemFont(ofSize: 19, weight: .regular)
+            btn.primaryFont = .systemFont(ofSize: 20.5, weight: .regular)
             btn.onTap = { [weak self] in self?.onInsertSymbol?(digit) }
             compactContainer.addSubview(btn)
             return btn
@@ -167,8 +174,8 @@ public final class SymbolKeyboardView: UIView {
         row2Buttons = row2Pairs.enumerated().map { idx, _ in
             let btn = KeyCapButton()
             btn.keyStyle = .regular
-            btn.showsPopup = true
-            btn.primaryFont = .systemFont(ofSize: 18, weight: .regular)
+            btn.showsPopup = false
+            btn.primaryFont = .systemFont(ofSize: 19, weight: .regular)
             btn.onTap = { [weak self] in
                 guard let self = self else { return }
                 let text = self.isFullWidth ? self.row2Pairs[idx].full : self.row2Pairs[idx].half
@@ -181,15 +188,15 @@ public final class SymbolKeyboardView: UIView {
         moreButton.keyStyle = .function
         moreButton.showsPopup = false
         moreButton.primaryTitle = "更多"
-        moreButton.primaryFont = .systemFont(ofSize: 14, weight: .medium)
+        moreButton.primaryFont = .systemFont(ofSize: 14.5, weight: .regular)
         moreButton.onTap = { [weak self] in self?.setMorePanelVisible(true) }
         compactContainer.addSubview(moreButton)
 
         row3Buttons = row3Pairs.enumerated().map { idx, _ in
             let btn = KeyCapButton()
             btn.keyStyle = .regular
-            btn.showsPopup = true
-            btn.primaryFont = .systemFont(ofSize: 18, weight: .regular)
+            btn.showsPopup = false
+            btn.primaryFont = .systemFont(ofSize: 19, weight: .regular)
             btn.onTap = { [weak self] in
                 guard let self = self else { return }
                 let text = self.isFullWidth ? self.row3Pairs[idx].full : self.row3Pairs[idx].half
@@ -202,8 +209,8 @@ public final class SymbolKeyboardView: UIView {
         backspaceButton.keyStyle = .function
         backspaceButton.behavior = .backspace
         backspaceButton.showsPopup = false
-        backspaceButton.primaryTitle = "⌫"
-        backspaceButton.primaryFont = .systemFont(ofSize: 18, weight: .medium)
+        backspaceButton.symbolIconPointSize = 18
+        backspaceButton.symbolIconName = "delete.left"
         backspaceButton.onTap = { [weak self] in self?.onBackspaceTap?() }
         backspaceButton.onRepeatTick = { [weak self] in self?.onBackspaceRepeat?() }
         backspaceButton.onBackspaceSwipeStart = { [weak self] in self?.onBackspaceSwipeStart?() }
@@ -211,25 +218,24 @@ public final class SymbolKeyboardView: UIView {
         backspaceButton.onBackspaceSwipeEnd = { [weak self] total in self?.onBackspaceSwipeEnd?(total) }
         compactContainer.addSubview(backspaceButton)
 
-        // Bottom row: ABC | 123 | . | 空格 | 全/半 | 回车
         abcButton.keyStyle = .function
         abcButton.showsPopup = false
         abcButton.primaryTitle = "ABC"
-        abcButton.primaryFont = .systemFont(ofSize: 14.5, weight: .medium)
+        abcButton.primaryFont = .systemFont(ofSize: 15, weight: .regular)
         abcButton.onTap = { [weak self] in self?.onSwitchToQwerty?() }
         compactContainer.addSubview(abcButton)
 
         numpadButton.keyStyle = .function
         numpadButton.showsPopup = false
         numpadButton.primaryTitle = "123"
-        numpadButton.primaryFont = .systemFont(ofSize: 14.5, weight: .medium)
+        numpadButton.primaryFont = .systemFont(ofSize: 15, weight: .regular)
         numpadButton.onTap = { [weak self] in self?.onSwitchToNumpad?() }
         compactContainer.addSubview(numpadButton)
 
-        dotButton.keyStyle = .regular
-        dotButton.showsPopup = true
+        dotButton.keyStyle = .function
+        dotButton.showsPopup = false
         dotButton.primaryTitle = "."
-        dotButton.primaryFont = .systemFont(ofSize: 20, weight: .medium)
+        dotButton.primaryFont = .systemFont(ofSize: 20, weight: .regular)
         dotButton.onTap = { [weak self] in
             guard let self = self else { return }
             self.onInsertSymbol?(self.isFullWidth ? "。" : ".")
@@ -238,14 +244,14 @@ public final class SymbolKeyboardView: UIView {
 
         spaceButton.keyStyle = .regular
         spaceButton.showsPopup = false
-        spaceButton.primaryTitle = "空格"
-        spaceButton.primaryFont = .systemFont(ofSize: 14.5, weight: .regular)
+        spaceButton.symbolIconPointSize = 16
+        spaceButton.symbolIconName = "space"
         spaceButton.onTap = { [weak self] in self?.onSpaceTap?() }
         compactContainer.addSubview(spaceButton)
 
         widthModeButton.keyStyle = .function
         widthModeButton.showsPopup = false
-        widthModeButton.primaryFont = .systemFont(ofSize: 14, weight: .medium)
+        widthModeButton.primaryFont = .systemFont(ofSize: 14, weight: .regular)
         widthModeButton.onTap = { [weak self] in
             guard let self = self else { return }
             self.isFullWidth.toggle()
@@ -257,56 +263,59 @@ public final class SymbolKeyboardView: UIView {
         returnButton.keyStyle = .function
         returnButton.showsPopup = false
         returnButton.primaryTitle = "换行"
-        returnButton.primaryFont = .systemFont(ofSize: 15, weight: .medium)
+        returnButton.primaryFont = .systemFont(ofSize: 15.5, weight: .medium)
         returnButton.onTap = { [weak self] in self?.onReturnTap?() }
         compactContainer.addSubview(returnButton)
     }
 
     private func buildMorePanel() {
         morePanel.isHidden = true
-        morePanel.backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.12, alpha: 0.94)
+        morePanel.backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 0.94)
         addSubview(morePanel)
 
-        moreTabsStack.axis = .horizontal
-        moreTabsStack.distribution = .fillEqually
-        moreTabsStack.spacing = 6
-        morePanel.addSubview(moreTabsStack)
+        moreSidebar.backgroundColor = UIColor(white: 1.0, alpha: 0.03)
+        morePanel.addSubview(moreSidebar)
 
-        moreTabButtons = MoreCategory.allCases.map { category in
+        moreSidebarButtons = MoreCategory.allCases.map { category in
             let btn = UIButton(type: .system)
             btn.tag = category.rawValue
             btn.setTitle(category.title, for: .normal)
-            btn.titleLabel?.font = .systemFont(ofSize: 14.5, weight: .semibold)
-            btn.layer.cornerRadius = 7
+            btn.titleLabel?.font = .systemFont(ofSize: 15, weight: .regular)
             btn.addTarget(self, action: #selector(handleCategoryTabTap(_:)), for: .touchUpInside)
-            moreTabsStack.addArrangedSubview(btn)
+            moreSidebar.addSubview(btn)
             return btn
         }
 
-        moreCloseButton.setTitle("返回", for: .normal)
-        moreCloseButton.titleLabel?.font = .systemFont(ofSize: 14.5, weight: .medium)
-        moreCloseButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
-        moreCloseButton.backgroundColor = KeyboardTheme.keyFunctionFill
-        moreCloseButton.layer.cornerRadius = 7
-        moreCloseButton.addTarget(self, action: #selector(handleCloseMorePanel), for: .touchUpInside)
-        morePanel.addSubview(moreCloseButton)
+        moreScrollView.showsVerticalScrollIndicator = false
+        moreScrollView.alwaysBounceVertical = true
+        morePanel.addSubview(moreScrollView)
+        moreScrollView.addSubview(moreGridContainer)
 
-        moreBackspaceButton.keyStyle = .function
+        moreBottomBar.backgroundColor = UIColor(white: 1.0, alpha: 0.04)
+        morePanel.addSubview(moreBottomBar)
+
+        moreBackButton.setTitle("返回", for: .normal)
+        moreBackButton.titleLabel?.font = .systemFont(ofSize: 15.5, weight: .regular)
+        moreBackButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+        moreBackButton.addTarget(self, action: #selector(handleCloseMorePanel), for: .touchUpInside)
+        moreBottomBar.addSubview(moreBackButton)
+
+        moreLockButton.tintColor = KeyboardTheme.primaryText
+        moreLockButton.addTarget(self, action: #selector(handleToggleLock), for: .touchUpInside)
+        moreBottomBar.addSubview(moreLockButton)
+        updateLockIcon()
+
+        moreBackspaceButton.keyStyle = .borderless
         moreBackspaceButton.behavior = .backspace
         moreBackspaceButton.showsPopup = false
-        moreBackspaceButton.primaryTitle = "⌫"
-        moreBackspaceButton.primaryFont = .systemFont(ofSize: 17, weight: .medium)
+        moreBackspaceButton.symbolIconPointSize = 18
+        moreBackspaceButton.symbolIconName = "delete.left"
         moreBackspaceButton.onTap = { [weak self] in self?.onBackspaceTap?() }
         moreBackspaceButton.onRepeatTick = { [weak self] in self?.onBackspaceRepeat?() }
         moreBackspaceButton.onBackspaceSwipeStart = { [weak self] in self?.onBackspaceSwipeStart?() }
         moreBackspaceButton.onBackspaceSwipeDelta = { [weak self] steps in self?.onBackspaceSwipeDelta?(steps) }
         moreBackspaceButton.onBackspaceSwipeEnd = { [weak self] total in self?.onBackspaceSwipeEnd?(total) }
-        morePanel.addSubview(moreBackspaceButton)
-
-        moreScrollView.showsVerticalScrollIndicator = true
-        moreScrollView.alwaysBounceVertical = true
-        morePanel.addSubview(moreScrollView)
-        moreScrollView.addSubview(moreGridContainer)
+        moreBottomBar.addSubview(moreBackspaceButton)
 
         updateMoreCategoryTabs()
     }
@@ -325,11 +334,19 @@ public final class SymbolKeyboardView: UIView {
         }
     }
 
+    private func updateLockIcon() {
+        let icon = isMorePanelLocked ? "lock" : "lock.open"
+        moreLockButton.setImage(
+            UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)),
+            for: .normal
+        )
+        moreLockButton.tintColor = isMorePanelLocked ? KeyboardTheme.primaryText : KeyboardTheme.mutedText
+    }
+
     private func refreshWidthModeLabels() {
         for (btn, pair) in zip(topStripButtons, topStripPairs) {
             btn.primaryTitle = isFullWidth ? pair.full : pair.half
         }
-        // Row 2 always displays user-specified symbols clearly (~ / : ; ( ) @ “ ”), adapting output by 全/半
         let displayRow2 = ["~", "/", ":", ";", "(", ")", "@", "“", "”"]
         for (idx, btn) in row2Buttons.enumerated() {
             btn.primaryTitle = isFullWidth ? displayRow2[idx] : row2Pairs[idx].half
@@ -341,7 +358,7 @@ public final class SymbolKeyboardView: UIView {
 
         let attr = NSMutableAttributedString()
         let activeAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 14.5, weight: .semibold),
+            .font: UIFont.systemFont(ofSize: 15, weight: .medium),
             .foregroundColor: KeyboardTheme.primaryText
         ]
         let inactiveAttrs: [NSAttributedString.Key: Any] = [
@@ -359,10 +376,11 @@ public final class SymbolKeyboardView: UIView {
     }
 
     private func updateMoreCategoryTabs() {
-        for btn in moreTabButtons {
+        for btn in moreSidebarButtons {
             let selected = (btn.tag == selectedCategory.rawValue)
-            btn.backgroundColor = selected ? KeyboardTheme.keyAccentFill : KeyboardTheme.keyFunctionFill
-            btn.setTitleColor(selected ? .white : KeyboardTheme.secondaryHintText, for: .normal)
+            btn.backgroundColor = selected ? UIColor(white: 1.0, alpha: 0.12) : .clear
+            btn.setTitleColor(selected ? .white : KeyboardTheme.mutedText, for: .normal)
+            btn.titleLabel?.font = .systemFont(ofSize: 15, weight: selected ? .medium : .regular)
         }
     }
 
@@ -372,37 +390,52 @@ public final class SymbolKeyboardView: UIView {
         guard w > 0 else { return }
 
         let items = selectedCategory.items
-        let cols: Int = (selectedCategory == .internet) ? 4 : 6
-        let pad: CGFloat = 6
-        let gap: CGFloat = 6
-        let cellW = (w - pad * 2 - gap * CGFloat(cols - 1)) / CGFloat(cols)
-        let cellH: CGFloat = 40
+        let cols = 4
+        let cellW = w / CGFloat(cols)
+        let cellH: CGFloat = 46
 
         for (idx, symbol) in items.enumerated() {
             let row = idx / cols
             let col = idx % cols
-            let btn = KeyCapButton()
-            btn.frame = CGRect(
-                x: pad + CGFloat(col) * (cellW + gap),
-                y: pad + CGFloat(row) * (cellH + gap),
-                width: cellW,
-                height: cellH
-            )
-            btn.keyStyle = .regular
-            btn.showsPopup = false
-            btn.primaryTitle = symbol
-            btn.primaryFont = .systemFont(ofSize: selectedCategory == .internet ? 13.5 : 17.5, weight: .regular)
-            btn.onTap = { [weak self] in
-                self?.onInsertSymbol?(symbol)
-            }
+            let btn = UIButton(type: .system)
+            btn.frame = CGRect(x: CGFloat(col) * cellW, y: CGFloat(row) * cellH, width: cellW, height: cellH)
+            btn.setTitle(symbol, for: .normal)
+            btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+            btn.titleLabel?.font = .systemFont(ofSize: symbol.count > 2 ? 13 : 17.5, weight: .regular)
+            btn.titleLabel?.adjustsFontSizeToFitWidth = true
+            btn.titleLabel?.minimumScaleFactor = 0.7
+            btn.tag = idx
+            btn.addTarget(self, action: #selector(handleMoreSymbolTap(_:)), for: .touchUpInside)
             moreGridContainer.addSubview(btn)
+
+            // Hairline right & bottom dividers matching Screenshot 4
+            if col < cols - 1 {
+                let vLine = UIView(frame: CGRect(x: cellW - 0.5, y: 0, width: 0.5, height: cellH))
+                vLine.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
+                vLine.isUserInteractionEnabled = false
+                btn.addSubview(vLine)
+            }
+            let hLine = UIView(frame: CGRect(x: 0, y: cellH - 0.5, width: cellW, height: 0.5))
+            hLine.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
+            hLine.isUserInteractionEnabled = false
+            btn.addSubview(hLine)
         }
 
         let totalRows = Int(ceil(Double(items.count) / Double(cols)))
-        let contentH = max(pad * 2 + CGFloat(totalRows) * cellH + CGFloat(max(0, totalRows - 1)) * gap, moreScrollView.bounds.height)
+        let contentH = max(CGFloat(totalRows) * cellH, moreScrollView.bounds.height)
         moreGridContainer.frame = CGRect(x: 0, y: 0, width: w, height: contentH)
         moreScrollView.contentSize = CGSize(width: w, height: contentH)
         moreScrollView.setContentOffset(.zero, animated: false)
+    }
+
+    @objc private func handleMoreSymbolTap(_ sender: UIButton) {
+        let items = selectedCategory.items
+        guard sender.tag >= 0 && sender.tag < items.count else { return }
+        onInsertSymbol?(items[sender.tag])
+        if !isMorePanelLocked {
+            setMorePanelVisible(false)
+            onSwitchToQwerty?()
+        }
     }
 
     @objc private func handleCategoryTabTap(_ sender: UIButton) {
@@ -414,6 +447,11 @@ public final class SymbolKeyboardView: UIView {
 
     @objc private func handleCloseMorePanel() {
         setMorePanelVisible(false)
+    }
+
+    @objc private func handleToggleLock() {
+        isMorePanelLocked.toggle()
+        updateLockIcon()
     }
 
     // MARK: - Layout
@@ -428,29 +466,27 @@ public final class SymbolKeyboardView: UIView {
         morePanel.frame = bounds
 
         let sidePad: CGFloat = 4
-        let topPad: CGFloat = 5
-        let bottomPad: CGFloat = 5
+        let topPad: CGFloat = 4
+        let bottomPad: CGFloat = 4
         let hGap = KeyboardTheme.keyHorizontalGap
-        let vGap: CGFloat = 6.5
+        let vGap: CGFloat = 7.5
 
         let usableW = totalW - sidePad * 2
-        let topStripH: CGFloat = 36
+        let topStripH: CGFloat = 38
         let remainingH = totalH - topPad - bottomPad - topStripH - vGap * 4
         let rowH = floor(remainingH / 4.0)
 
-        // Top Strip (% & 、 …… 「 」 \ ×)
-        let stripKeyW = (usableW - hGap * CGFloat(topStripButtons.count - 1)) / CGFloat(topStripButtons.count)
+        // Borderless floating top strip (% & 、 …… 「 」 \ ×)
+        let stripKeyW = usableW / CGFloat(topStripButtons.count)
         for (i, btn) in topStripButtons.enumerated() {
-            let x = sidePad + CGFloat(i) * (stripKeyW + hGap)
-            btn.frame = CGRect(x: x, y: topPad, width: stripKeyW, height: topStripH)
+            btn.frame = CGRect(x: sidePad + CGFloat(i) * stripKeyW, y: topPad, width: stripKeyW, height: topStripH)
         }
 
         // Row 1 (1–0)
         let r1Y = topPad + topStripH + vGap
         let r1KeyW = (usableW - hGap * 9) / 10.0
         for (i, btn) in row1Buttons.enumerated() {
-            let x = sidePad + CGFloat(i) * (r1KeyW + hGap)
-            btn.frame = CGRect(x: x, y: r1Y, width: r1KeyW, height: rowH)
+            btn.frame = CGRect(x: sidePad + CGFloat(i) * (r1KeyW + hGap), y: r1Y, width: r1KeyW, height: rowH)
         }
 
         // Row 2 (~ / : ; ( ) @ “ ”)
@@ -459,14 +495,13 @@ public final class SymbolKeyboardView: UIView {
         let r2UsableW = usableW - r2Inset * 2
         let r2KeyW = (r2UsableW - hGap * 8) / 9.0
         for (i, btn) in row2Buttons.enumerated() {
-            let x = sidePad + r2Inset + CGFloat(i) * (r2KeyW + hGap)
-            btn.frame = CGRect(x: x, y: r2Y, width: r2KeyW, height: rowH)
+            btn.frame = CGRect(x: sidePad + r2Inset + CGFloat(i) * (r2KeyW + hGap), y: r2Y, width: r2KeyW, height: rowH)
         }
 
         // Row 3 (更多 | - _ # ? ! ， 。 | ⌫)
         let r3Y = r2Y + rowH + vGap
         let sideFuncW = floor(r1KeyW * 1.38)
-        let sideGap: CGFloat = 6
+        let sideGap: CGFloat = 6.5
         moreButton.frame = CGRect(x: sidePad, y: r3Y, width: sideFuncW, height: rowH)
         backspaceButton.frame = CGRect(x: totalW - sidePad - sideFuncW, y: r3Y, width: sideFuncW, height: rowH)
 
@@ -474,14 +509,13 @@ public final class SymbolKeyboardView: UIView {
         let r3TotalW = usableW - (sideFuncW + sideGap) * 2
         let r3KeyW = (r3TotalW - hGap * 6) / 7.0
         for (i, btn) in row3Buttons.enumerated() {
-            let x = r3Start + CGFloat(i) * (r3KeyW + hGap)
-            btn.frame = CGRect(x: x, y: r3Y, width: r3KeyW, height: rowH)
+            btn.frame = CGRect(x: r3Start + CGFloat(i) * (r3KeyW + hGap), y: r3Y, width: r3KeyW, height: rowH)
         }
 
         // Row 4 (ABC | 123 | . | 空格 | 全/半 | 回车)
         let r4Y = r3Y + rowH + vGap
         let r4UsableW = usableW - hGap * 5
-        let ratios: [CGFloat] = [0.130, 0.125, 0.105, 0.300, 0.150, 0.190]
+        let ratios: [CGFloat] = [0.125, 0.120, 0.105, 0.310, 0.140, 0.200]
         let r4Buttons = [abcButton, numpadButton, dotButton, spaceButton, widthModeButton, returnButton]
         var curX = sidePad
         for (idx, btn) in r4Buttons.enumerated() {
@@ -490,15 +524,23 @@ public final class SymbolKeyboardView: UIView {
             curX += w + hGap
         }
 
-        // Layout "更多" categorized overlay panel
-        let headerH: CGFloat = 38
-        let closeW: CGFloat = 56
-        let delW: CGFloat = 46
-        let tabsW = usableW - closeW - delW - 12
-        moreTabsStack.frame = CGRect(x: sidePad, y: 6, width: tabsW, height: headerH - 4)
-        moreBackspaceButton.frame = CGRect(x: sidePad + tabsW + 6, y: 6, width: delW, height: headerH - 4)
-        moreCloseButton.frame = CGRect(x: totalW - sidePad - closeW, y: 6, width: closeW, height: headerH - 4)
-        moreScrollView.frame = CGRect(x: 0, y: headerH + 6, width: totalW, height: totalH - headerH - 8)
+        // "更多" panel layout matching Screenshot 4
+        let bottomBarH: CGFloat = 44
+        let contentH = totalH - bottomBarH
+        let sidebarW = floor(totalW * 0.22)
+
+        moreSidebar.frame = CGRect(x: 0, y: 0, width: sidebarW, height: contentH)
+        let tabH = contentH / CGFloat(moreSidebarButtons.count)
+        for (i, btn) in moreSidebarButtons.enumerated() {
+            btn.frame = CGRect(x: 0, y: CGFloat(i) * tabH, width: sidebarW, height: tabH)
+        }
+
+        moreScrollView.frame = CGRect(x: sidebarW, y: 0, width: totalW - sidebarW, height: contentH)
+        moreBottomBar.frame = CGRect(x: 0, y: contentH, width: totalW, height: bottomBarH)
+        moreBackButton.frame = CGRect(x: 0, y: 0, width: sidebarW, height: bottomBarH)
+        moreLockButton.frame = CGRect(x: (totalW - 60) * 0.5, y: 0, width: 60, height: bottomBarH)
+        moreBackspaceButton.frame = CGRect(x: totalW - 68, y: 0, width: 64, height: bottomBarH)
+
         if isShowingMorePanel {
             rebuildMoreSymbolGrid()
         }

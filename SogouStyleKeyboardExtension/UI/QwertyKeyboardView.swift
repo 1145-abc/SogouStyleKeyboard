@@ -6,10 +6,10 @@ public enum ShiftState {
     case capsLocked
 }
 
-/// Sogou iOS 26-Key layout in dark frosted glass style with Hamster-level per-key customization.
-/// Row 1 (Q-P): default swipe-up / long-press -> 1 2 3 4 5 6 7 8 9 0 (plus customizable swipe-down)
-/// Row 2 (A-L): default swipe-up / long-press -> ~ / : ; ( ) @ “ ” (with symmetric anti-mistouch side margins)
-/// Row 3: Shift | Z(-) X(_) C(#) V(?) B(!) N(，) M(。) | Backspace (swipe-left clear, long-press repeat)
+/// Minimalist Sogou iOS 26-Key layout in airy dark frosted glass style.
+/// Row 1 (Q-P): default swipe-up / instant long-press -> 1 2 3 4 5 6 7 8 9 0
+/// Row 2 (A-L): default swipe-up / instant long-press -> ~ / : ; ( ) @ “ ” (with symmetric anti-mistouch side margins)
+/// Row 3: Shift | Z(-) X(_) C(#) V(?) B(!) N(，) M(。) | Backspace (left-swipe fast delete, long-press repeat)
 /// Row 4 (strict order): 符 | 123 | ，(上划/长按 。) | 空格(长按拖动移光标) | 中英 | 回车(自适应)
 public final class QwertyKeyboardView: UIView {
 
@@ -95,7 +95,6 @@ public final class QwertyKeyboardView: UIView {
         applyCustomConfig(CustomConfigStore.shared.config)
     }
 
-    /// Finds the KeyCapButton at a given point (used by transparent overlay handwriting tap passthrough).
     public func keyButton(at point: CGPoint) -> KeyCapButton? {
         for subview in subviews.reversed() {
             if let btn = subview as? KeyCapButton, btn.frame.contains(point), !btn.isHidden {
@@ -122,8 +121,8 @@ public final class QwertyKeyboardView: UIView {
         shiftButton.keyStyle = .function
         shiftButton.behavior = .shift
         shiftButton.showsPopup = false
-        shiftButton.primaryTitle = "⇧"
-        shiftButton.primaryFont = .systemFont(ofSize: 18, weight: .medium)
+        shiftButton.symbolIconPointSize = 17
+        shiftButton.symbolIconName = "shift"
         shiftButton.onTap = { [weak self] in self?.onShiftTap?() }
         shiftButton.onDoubleTap = { [weak self] in self?.onShiftDoubleTap?() }
         addSubview(shiftButton)
@@ -134,8 +133,8 @@ public final class QwertyKeyboardView: UIView {
         backspaceButton.keyStyle = .function
         backspaceButton.behavior = .backspace
         backspaceButton.showsPopup = false
-        backspaceButton.primaryTitle = "⌫"
-        backspaceButton.primaryFont = .systemFont(ofSize: 18, weight: .medium)
+        backspaceButton.symbolIconPointSize = 18
+        backspaceButton.symbolIconName = "delete.left"
         backspaceButton.onTap = { [weak self] in self?.onBackspaceTap?() }
         backspaceButton.onRepeatTick = { [weak self] in self?.onBackspaceRepeat?() }
         backspaceButton.onBackspaceSwipeStart = { [weak self] in self?.onBackspaceSwipeStart?() }
@@ -147,23 +146,23 @@ public final class QwertyKeyboardView: UIView {
         symbolButton.keyStyle = .function
         symbolButton.showsPopup = false
         symbolButton.primaryTitle = "符"
-        symbolButton.primaryFont = .systemFont(ofSize: 15.5, weight: .medium)
+        symbolButton.primaryFont = .systemFont(ofSize: 16, weight: .regular)
         symbolButton.onTap = { [weak self] in self?.onSwitchToSymbols?() }
         addSubview(symbolButton)
 
         numpadButton.keyStyle = .function
         numpadButton.showsPopup = false
         numpadButton.primaryTitle = "123"
-        numpadButton.primaryFont = .systemFont(ofSize: 14.5, weight: .medium)
+        numpadButton.primaryFont = .systemFont(ofSize: 15, weight: .regular)
         numpadButton.onTap = { [weak self] in self?.onSwitchToNumpad?() }
         addSubview(numpadButton)
 
-        commaButton.keyStyle = .regular
+        commaButton.keyStyle = .function
         commaButton.showsPopup = true
         commaButton.primaryTitle = "，"
         commaButton.topHintTitle = "。"
         commaButton.secondaryOutput = "。"
-        commaButton.primaryFont = .systemFont(ofSize: 18, weight: .medium)
+        commaButton.primaryFont = .systemFont(ofSize: 18, weight: .regular)
         commaButton.onTap = { [weak self] in self?.onCommaTap?() }
         commaButton.onSecondary = { [weak self] in self?.onCommaSecondaryPeriod?() }
         addSubview(commaButton)
@@ -171,8 +170,8 @@ public final class QwertyKeyboardView: UIView {
         spaceButton.keyStyle = .regular
         spaceButton.behavior = .spaceTrackpad
         spaceButton.showsPopup = false
-        spaceButton.primaryTitle = "空格"
-        spaceButton.primaryFont = .systemFont(ofSize: 14.5, weight: .regular)
+        spaceButton.symbolIconPointSize = 16
+        spaceButton.symbolIconName = "space"
         spaceButton.onTap = { [weak self] in self?.onSpaceTap?() }
         spaceButton.onTrackpadStart = { [weak self] in self?.onSpaceTrackpadStart?() }
         spaceButton.onTrackpadMove = { [weak self] delta in self?.onSpaceTrackpadMove?(delta) }
@@ -190,7 +189,7 @@ public final class QwertyKeyboardView: UIView {
         returnButton.keyStyle = .function
         returnButton.showsPopup = false
         returnButton.primaryTitle = "换行"
-        returnButton.primaryFont = .systemFont(ofSize: 15, weight: .medium)
+        returnButton.primaryFont = .systemFont(ofSize: 15.5, weight: .medium)
         returnButton.onTap = { [weak self] in self?.onReturnTap?() }
         addSubview(returnButton)
 
@@ -204,7 +203,7 @@ public final class QwertyKeyboardView: UIView {
         btn.primaryTitle = spec.letter.uppercased()
         btn.topHintTitle = spec.defaultSecondary
         btn.secondaryOutput = spec.defaultSecondary
-        btn.primaryFont = .systemFont(ofSize: 19.5, weight: .regular)
+        btn.primaryFont = .systemFont(ofSize: 21, weight: .regular)
         btn.onTap = { [weak self] in
             guard let self = self else { return }
             let output: String
@@ -219,10 +218,6 @@ public final class QwertyKeyboardView: UIView {
     }
 
     public func applyCustomConfig(_ config: KeyboardCustomConfig) {
-        let allPairs = zip(row1Buttons, row1Specs)
-        let r2Pairs = zip(row2Buttons, row2Specs)
-        let r3Pairs = zip(row3Buttons, row3Specs)
-
         func configureButton(_ btn: KeyCapButton, keyId: String, fallbackSecondary: String) {
             let profile = config.keyProfiles[keyId]
                 ?? KeySwipeProfile(swipeUp: .text(fallbackSecondary), swipeDown: .none, longPress: .text(fallbackSecondary))
@@ -248,17 +243,16 @@ public final class QwertyKeyboardView: UIView {
             }
         }
 
-        for (btn, spec) in allPairs {
+        for (btn, spec) in zip(row1Buttons, row1Specs) {
             configureButton(btn, keyId: spec.letter, fallbackSecondary: spec.defaultSecondary)
         }
-        for (btn, spec) in r2Pairs {
+        for (btn, spec) in zip(row2Buttons, row2Specs) {
             configureButton(btn, keyId: spec.letter, fallbackSecondary: spec.defaultSecondary)
         }
-        for (btn, spec) in r3Pairs {
+        for (btn, spec) in zip(row3Buttons, row3Specs) {
             configureButton(btn, keyId: spec.letter, fallbackSecondary: spec.defaultSecondary)
         }
 
-        // Comma custom swipe-down support
         if let commaProfile = config.keyProfiles["comma"] {
             let downLabel = commaProfile.swipeDown.displayLabel
             commaButton.swipeDownOutput = (config.enableSwipeDown && !downLabel.isEmpty) ? downLabel : nil
@@ -285,20 +279,20 @@ public final class QwertyKeyboardView: UIView {
         }
 
         if mode == .chinese && isComposing {
+            shiftButton.symbolIconName = nil
             shiftButton.primaryTitle = "分词"
-            shiftButton.primaryFont = .systemFont(ofSize: 13.5, weight: .medium)
+            shiftButton.primaryFont = .systemFont(ofSize: 13.5, weight: .regular)
             shiftButton.isToggledOn = false
         } else {
-            shiftButton.primaryFont = .systemFont(ofSize: 18, weight: .medium)
             switch shiftState {
             case .lowercase:
-                shiftButton.primaryTitle = "⇧"
+                shiftButton.symbolIconName = "shift"
                 shiftButton.isToggledOn = false
             case .shifted:
-                shiftButton.primaryTitle = "⬆"
+                shiftButton.symbolIconName = "shift.fill"
                 shiftButton.isToggledOn = true
             case .capsLocked:
-                shiftButton.primaryTitle = "⇪"
+                shiftButton.symbolIconName = "capslock.fill"
                 shiftButton.isToggledOn = true
             }
         }
@@ -313,11 +307,9 @@ public final class QwertyKeyboardView: UIView {
             commaButton.secondaryOutput = "."
         }
 
-        spaceButton.primaryTitle = (mode == .chinese) ? "空格" : "space"
-
         let attributed = NSMutableAttributedString()
         let activeAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 15, weight: .semibold),
+            .font: UIFont.systemFont(ofSize: 15.5, weight: .medium),
             .foregroundColor: KeyboardTheme.primaryText
         ]
         let inactiveAttrs: [NSAttributedString.Key: Any] = [
@@ -372,8 +364,8 @@ public final class QwertyKeyboardView: UIView {
         guard totalW > 0 && totalH > 0 else { return }
 
         let sidePad: CGFloat = 4
-        let topPad: CGFloat = 6
-        let bottomPad: CGFloat = 5
+        let topPad: CGFloat = 5
+        let bottomPad: CGFloat = 4
         let hGap = KeyboardTheme.keyHorizontalGap
         let vGap = KeyboardTheme.keyVerticalGap
 
@@ -388,7 +380,7 @@ public final class QwertyKeyboardView: UIView {
             btn.frame = CGRect(x: x, y: r1Y, width: r1KeyW, height: rowH)
         }
 
-        // Row 2: 9 keys with symmetric anti-mistouch side margins
+        // Row 2: 9 keys with symmetric anti-mistouch margins
         let r2Y = r1Y + rowH + vGap
         let r2EdgeMargin = floor((r1KeyW + hGap) * 0.5)
         row2LeftDeadZone.frame = CGRect(x: 0, y: r2Y, width: sidePad + r2EdgeMargin, height: rowH)
@@ -404,7 +396,7 @@ public final class QwertyKeyboardView: UIView {
         // Row 3: Shift + 7 letters + Backspace
         let r3Y = r2Y + rowH + vGap
         let sideFuncW = floor(r1KeyW * 1.38)
-        let midSpaceGap: CGFloat = 6
+        let midSpaceGap: CGFloat = 6.5
         shiftButton.frame = CGRect(x: sidePad, y: r3Y, width: sideFuncW, height: rowH)
         backspaceButton.frame = CGRect(x: totalW - sidePad - sideFuncW, y: r3Y, width: sideFuncW, height: rowH)
 
@@ -419,7 +411,7 @@ public final class QwertyKeyboardView: UIView {
         // Row 4 (strict order): 符、123、，、空格、中英、回车
         let r4Y = r3Y + rowH + vGap
         let r4UsableW = usableW - hGap * 5
-        let ratios: [CGFloat] = [0.115, 0.125, 0.110, 0.310, 0.145, 0.195]
+        let ratios: [CGFloat] = [0.115, 0.120, 0.105, 0.320, 0.140, 0.200]
         let r4Buttons = [symbolButton, numpadButton, commaButton, spaceButton, langButton, returnButton]
         var curX = sidePad
         for (idx, btn) in r4Buttons.enumerated() {
