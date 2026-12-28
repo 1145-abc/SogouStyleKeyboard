@@ -291,12 +291,12 @@ public struct KeyboardCustomConfig: Codable, Equatable {
 
         return KeyboardCustomConfig(
             keyProfiles: profiles,
-            enableSwipeDown: true,
+            enableSwipeDown: false,
             showTopHints: true,
             showBottomHints: false,
             showKeyPopup: false,
-            swipeThreshold: 13.0,
-            longPressDuration: 0.24,
+            swipeThreshold: 22.0,
+            longPressDuration: 0.28,
             heightPreset: .standard,
             colorScheme: .autoGlass,
             candidateFontSize: 19.0,
@@ -306,12 +306,7 @@ public struct KeyboardCustomConfig: Codable, Equatable {
             handwritingHighAccuracy: true,
             handwritingAutoDelay: 0.42,
             backspaceSwipeMode: .slideFastDelete,
-            customPhrases: [
-                CustomPhraseEntry(code: "yx", text: "example@icloud.com"),
-                CustomPhraseEntry(code: "ok", text: "好的，没问题！"),
-                CustomPhraseEntry(code: "omw", text: "On my way!"),
-                CustomPhraseEntry(code: "ty", text: "Thank you so much!")
-            ],
+            customPhrases: [],
             customBigrams: [
                 CustomBigramEntry(trigger: "吗", nextText: "？"),
                 CustomBigramEntry(trigger: "今天", nextText: "天气"),
@@ -346,12 +341,25 @@ public final class CustomConfigStore {
 
     public func reloadFromDisk() {
         guard let data = try? Data(contentsOf: configURL),
-              let decoded = try? JSONDecoder().decode(KeyboardCustomConfig.self, from: data) else {
+              var decoded = try? JSONDecoder().decode(KeyboardCustomConfig.self, from: data) else {
             return
+        }
+        // Clean up legacy demo placeholder phrases & overly tight v1.0 swipe threshold on upgrade
+        let legacyDemos: Set<String> = ["example@icloud.com", "好的，没问题！", "On my way!", "Thank you so much!"]
+        let beforeCount = decoded.customPhrases.count
+        decoded.customPhrases.removeAll { legacyDemos.contains($0.text) }
+        var migrated = (decoded.customPhrases.count != beforeCount)
+        if decoded.swipeThreshold <= 14.0 {
+            decoded.swipeThreshold = 22.0
+            decoded.enableSwipeDown = false
+            migrated = true
         }
         lock.lock()
         cachedConfig = decoded
         lock.unlock()
+        if migrated {
+            save(decoded)
+        }
     }
 
     public func update(_ transform: (inout KeyboardCustomConfig) -> Void) {

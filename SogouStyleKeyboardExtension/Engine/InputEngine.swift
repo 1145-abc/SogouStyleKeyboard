@@ -390,11 +390,12 @@ public final class InputEngine {
         // 0. Custom preset phrases (预设词) & Habit-learned personal typo corrections (个人习惯纠错)
         for (idx, preset) in CustomConfigStore.shared.matchingCustomPhrases(forCode: cleanRaw).prefix(5).enumerated() {
             let isExact = preset.code.lowercased() == cleanRaw
+            if !isExact && cleanRaw.count < 2 { continue }
             appendCandidate(Candidate(
                 text: preset.text,
                 consumedLength: totalRawLen,
                 source: .customPhrase,
-                score: isExact ? 950_000.0 - Double(idx * 100) : 220_000.0 - Double(idx * 100)
+                score: isExact ? 950_000.0 - Double(idx * 100) : 115_000.0 - Double(idx * 100)
             ))
         }
         for (idx, learned) in habitStore.learnedTypoCorrections(for: cleanRaw).prefix(2).enumerated() {
@@ -407,6 +408,8 @@ public final class InputEngine {
         }
 
         var foundExactPhrase = false
+        var bestExactPhraseFreq = 0
+        var foundMixedChinesePhrase = false
 
         // 1. Evaluate ALL Top-K segmentations (fixes `changan -> 长按/长安`, `fangan -> 方案`, `xian -> 西安`!)
         for (pathIdx, seg) in allSegs.enumerated() where seg.syllables.count >= 2 {
@@ -415,15 +418,19 @@ public final class InputEngine {
             // 1a. Personal learned phrases (自造词)
             for (idx, custom) in habitStore.customWords(forPinyinKey: fullKey).enumerated() {
                 foundExactPhrase = true
+                bestExactPhraseFreq = max(bestExactPhraseFreq, 200_000)
                 let score = 720_000.0 - Double(idx * 5000) + habitStore.unigramBoost(for: custom) * 80.0 + (prevBigrams[custom] ?? 0)
                 appendCandidate(Candidate(text: custom, consumedLength: totalRawLen, source: .pinyinPhrase, score: score))
             }
 
-            // 1b. Exact & fuzzy phrase lookup in 36k lexicon
+            // 1b. Exact & fuzzy phrase lookup in 65k lexicon
             let keysToCheck = (pathIdx == 0) ? expandedPhraseKeys(syllables: seg.syllables, fuzzy: fuzzy) : [fullKey]
             for (kIdx, key) in keysToCheck.enumerated() {
                 if let entries = lexicon.words(forPinyin: key) {
-                    if kIdx == 0 { foundExactPhrase = true }
+                    if kIdx == 0 {
+                        foundExactPhrase = true
+                        bestExactPhraseFreq = max(bestExactPhraseFreq, entries.first?.frequency ?? 0)
+                    }
                     let fuzzyPenalty = (kIdx == 0) ? 0.0 : 40_000.0
                     for entry in entries {
                         let boost = habitStore.unigramBoost(for: entry.word) * 80.0 + (prevBigrams[entry.word] ?? 0)
@@ -438,26 +445,43 @@ public final class InputEngine {
             }
         }
 
-        // 1c. Abbreviated initial match (简拼: "jt" -> 今天, "nh" -> 你好)
+        // 1c. Mixed full+initial & abbreviated initial match:
+        // Handles `henduoc` -> 很多次/很多词, `woxiangd` -> 我想打/我想的/我想到, `weishenm` -> 为什么,
+        // `jt` -> 今天, AND soft high-frequency `ci <-> chi` recovery (`cifan` -> 吃饭)!
         if syllables.count >= 2 && syllables.count <= 4 {
-            let initials = syllables.compactMap { $0.first }.map { String($0) }.joined()
-            if initials.count == syllables.count {
-                for entry in lexicon.words(forInitials: initials).prefix(8) {
-                    if matchesPrefixSyllables(candidatePinyin: entry.pinyin, typedSyllables: syllables) {
-                        let boost = habitStore.unigramBoost(for: entry.word) * 60.0 + (prevBigrams[entry.word] ?? 0)
+            let mixedMatches = lexicon.wordsMatchingMixedSyllables(syllables, allowSoftRetroflex: true)
+            for item in mixedMatches.prefix(10) {
+                let entry = item.entry
+                if item.isExactPrefix {
+                    foundMixedChinesePhrase = true
+                    let boost = habitStore.unigramBoost(for: entry.word) * 65.0 + (prevBigrams[entry.word] ?? 0)
+                    let base: Double = primarySeg.isAllCompleteValid ? 240_000.0 : 320_000.0
+                    appendCandidate(Candidate(
+                        text: entry.word,
+                        consumedLength: totalRawLen,
+                        source: .pinyinPhrase,
+                        score: base + min(Double(entry.frequency), 220_000.0) * 0.72 + boost
+                    ))
+                } else {
+                    // Soft c/ch, s/sh, z/zh recovery (e.g. `cifan` -> 吃饭 422k vs 此番 31k; `haoci` -> 好吃; `cibao` -> 吃饱!)
+                    let isDominantRetroflex = (!foundExactPhrase) || (entry.frequency >= max(85_000, bestExactPhraseFreq * 3))
+                    if isDominantRetroflex {
+                        foundMixedChinesePhrase = true
+                        let boost = habitStore.unigramBoost(for: entry.word) * 65.0 + (prevBigrams[entry.word] ?? 0)
                         appendCandidate(Candidate(
                             text: entry.word,
                             consumedLength: totalRawLen,
                             source: .pinyinPhrase,
-                            score: 230_000.0 + min(Double(entry.frequency), 150_000.0) * 0.6 + boost
+                            score: 315_000.0 + min(Double(entry.frequency), 260_000.0) * 0.85 + boost
                         ))
                     }
                 }
             }
         }
 
-        // 1d. Greedy DP sentence assembly ONLY when EVERY syllable is a complete valid Mandarin syllable!
-        // (Fixes garbage like `chatgpt -> 差他尬怕他`, `token -> 他哦肯`, `woxiag -> 我下尬`!)
+        // 1d. Greedy DP sentence assembly for complete valid syllables OR valid prefix + partial tail initial!
+        // (Fixes `woxiangd -> 我想打/我想的`, `henduoc -> 很多次/很多词`, `jintianwoxiangd -> 今天我想打`,
+        //  while still rejecting non-pinyin English like `chatgpt` and `token`!)
         if primarySeg.isAllCompleteValid && syllables.count >= 2 {
             if let assembled = assembleSentence(syllables: syllables) {
                 appendCandidate(Candidate(
@@ -466,6 +490,21 @@ public final class InputEngine {
                     source: .pinyinSentence,
                     score: foundExactPhrase ? 260_000.0 : 340_000.0
                 ))
+            }
+        } else if syllables.count >= 2 {
+            let prefixSyllables = Array(syllables.dropLast())
+            let tail = syllables.last ?? ""
+            if prefixSyllables.allSatisfy({ lexicon.validSyllables.contains($0) }) && !tail.isEmpty {
+                let tailOptions = assemblePartialTailSentences(prefixSyllables: prefixSyllables, tailPrefix: tail)
+                for (idx, assembled) in tailOptions.enumerated() {
+                    foundMixedChinesePhrase = true
+                    appendCandidate(Candidate(
+                        text: assembled,
+                        consumedLength: totalRawLen,
+                        source: .pinyinSentence,
+                        score: 295_000.0 - Double(idx * 12_000)
+                    ))
+                }
             }
         }
 
@@ -490,20 +529,19 @@ public final class InputEngine {
             }
         }
 
-        // 2. Fast, tamed Pinyin Typo Correction:
-        // - NEVER runs when exact phrase already matched (`benzhong -> 笨重` stays #1, never hijacked by `很重`!)
-        // - NEVER runs on valid 1-syllable pinyin (`xiao`, `ge`, `an`)
-        // - Scored gently so exact valid words always take precedence
-        if !scheme.isShuangpin && !isValidSinglePinyin && !foundExactPhrase {
+        // 2. Fast, smart Pinyin Typo Correction:
+        // - Skips high-frequency exact phrases (`benzhong -> 笨重` stays #1),
+        // - Still recovers broken vowel drops (`weshenm -> 为什么`) & low-freq flat/retroflex slips (`cifan -> 吃饭`)!
+        if !scheme.isShuangpin && !isValidSinglePinyin && (!foundExactPhrase || bestExactPhraseFreq < 60_000) {
             let corrections = TypoCorrector.suggestPinyinCorrections(
                 for: composingText,
                 segmenter: segmenter,
                 lexicon: lexicon,
                 habitStore: habitStore
             )
-            let baseCap = primarySeg.isAllCompleteValid ? 210_000.0 : 320_000.0
+            let baseCap = primarySeg.isAllCompleteValid ? 390_000.0 : 410_000.0
             for (idx, corr) in corrections.enumerated() {
-                let score = min(baseCap, 160_000.0 + max(0, corr.score)) - Double(idx * 8000)
+                let score = min(baseCap, 220_000.0 + max(0, corr.score)) - Double(idx * 8000)
                 appendCandidate(Candidate(
                     text: corr.word,
                     consumedLength: totalRawLen,
@@ -538,7 +576,7 @@ public final class InputEngine {
         // - If `cleanRaw` is NOT a valid 1-syllable Chinese pinyin (like `chatgpt`, `gemini`, `token`, `wifi`, `iphone`, `api`, `bug`),
         //   hot English/tech words rank RIGHT AT #1 (450k)!
         // - If `cleanRaw` IS a valid 1-syllable Chinese pinyin (like `ge`, `an`, `he`, `me`), Chinese chars (`个`, `按`, `和`) stay #1!
-        let looksLikeEnglish = !primarySeg.isAllCompleteValid && !foundExactPhrase
+        let looksLikeEnglish = !primarySeg.isAllCompleteValid && !foundExactPhrase && !foundMixedChinesePhrase
         if cleanRaw.count >= 2 {
             // 4a. Curated hot tech/AI words (`ChatGPT`, `Gemini`, `token`, `iPhone`, `iOS`, `WiFi`...)
             for (idx, hot) in lexicon.hotEnglishPrefixMatches(prefix: cleanRaw, limit: 3).enumerated() {
@@ -662,6 +700,63 @@ public final class InputEngine {
             if !cand.hasPrefix(typed) { return false }
         }
         return true
+    }
+
+    /// Assembles sentences where the leading syllables are valid full pinyin and the final syllable
+    /// is a partial initial/prefix (e.g. `wo xiang d` -> 我想的/我想打/我想到, `hen duo c` -> 很多次/很多词).
+    private func assemblePartialTailSentences(prefixSyllables: [String], tailPrefix: String) -> [String] {
+        let matchingTailSyls = lexicon.syllablesWithPrefix(tailPrefix, limit: 8)
+        guard !matchingTailSyls.isEmpty else { return [] }
+
+        let prefixText: String
+        if prefixSyllables.count == 1 {
+            guard let ch = lexicon.singleChars[prefixSyllables[0]]?.first else { return [] }
+            prefixText = ch
+        } else {
+            let fullPrefixKey = prefixSyllables.joined(separator: " ")
+            if let exactPrefix = lexicon.words(forPinyin: fullPrefixKey)?.first?.word {
+                prefixText = exactPrefix
+            } else if let assembled = assembleSentence(syllables: prefixSyllables) {
+                prefixText = assembled
+            } else {
+                return []
+            }
+        }
+
+        // Gather candidate tail characters matching `tailPrefix` (e.g. "d" -> 的/打/到/都, "c" -> 词/次/吃/才)
+        var tailCharScores: [String: Double] = [:]
+        let tailBigramKeys = [String(prefixText.suffix(2)), String(prefixText.suffix(1))]
+        var bigramWeights: [String: Double] = [:]
+        for k in tailBigramKeys where !k.isEmpty {
+            for bg in habitStore.predictedNextTokens(after: k, isEnglish: false) {
+                if let firstCh = bg.next.first {
+                    let s = String(firstCh)
+                    bigramWeights[s] = max(bigramWeights[s] ?? 0, bg.score * 3.0 + 40_000.0)
+                }
+            }
+            for bg in lexicon.zhBigramNexts(for: k) {
+                if let firstCh = bg.next.first {
+                    let s = String(firstCh)
+                    bigramWeights[s] = max(bigramWeights[s] ?? 0, Double(bg.weight) * 3.5)
+                }
+            }
+        }
+
+        for (sylIdx, syl) in matchingTailSyls.enumerated() {
+            guard let chars = lexicon.singleChars[syl] else { continue }
+            for (cIdx, ch) in chars.prefix(3).enumerated() {
+                let base = 20_000.0 - Double(sylIdx * 1200) - Double(cIdx * 2500)
+                let bgBonus = bigramWeights[ch] ?? 0
+                let habitBonus = habitStore.unigramBoost(for: ch) * 20.0
+                let total = base + bgBonus + habitBonus
+                if (tailCharScores[ch] ?? -1) < total {
+                    tailCharScores[ch] = total
+                }
+            }
+        }
+
+        let topChars = tailCharScores.sorted { $0.value > $1.value }.prefix(3).map { $0.key }
+        return topChars.map { prefixText + $0 }
     }
 
     private func assembleSentence(syllables: [String]) -> String? {

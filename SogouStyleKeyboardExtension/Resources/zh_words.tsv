@@ -2941,10 +2941,10 @@ nuo ji ya	诺基亚	360055
 xuan shou	选手	360020
 xin ji shu	新技术	360015
 ling bu jian	零部件	360012
-xiu zheng	修正,修整,休整	360000
+die xie	叠写	360000
 lin jian	邻键,林间	360000
 quan hui	全灰,全会	360000
-die xie	叠写	360000
+xiu zheng	修正,修整,休整	360000
 si shi	四是,四十,四时,似是,私事,死尸	359960
 fu chi	扶持	359885
 gao su wo	告诉我	359875
@@ -5562,6 +5562,7 @@ fen zhi ji gou	分支机构	190090
 zhu xiao	注销	190060
 ke ting	客厅	190025
 ji duan	极端,极短,几段	190015
+chi shen me	吃什么	190000
 xin niang	新娘	189930
 yi shou	一手,一首,易受,已售	189915
 chao zuo	炒作	189910
@@ -5711,6 +5712,7 @@ dong feng	东风	185150
 zhou ri	周日	185070
 chan ye fa zhan	产业发展	185040
 ruan jian xia zai	软件下载	185035
+chi fan le	吃饭了	185000
 shuang ji	双击,双机	184985
 liang jia	两家,粮价,两架	184980
 gu dong da hui	股东大会	184950
@@ -6349,6 +6351,8 @@ deng gong neng	等功能	165200
 kan ta	看他,看她,看它	165050
 wen he	温和,吻合	165045
 wang yi	网易	165015
+chi guo le	吃过了	165000
+chi wan le	吃完了	165000
 ji chu zhi shi	基础知识	165000
 chuang zao xing	创造性	164985
 kou qiang	口腔	164965
@@ -6534,6 +6538,7 @@ ni xian zai	你现在	160120
 gan xing qu de	感兴趣的	160110
 fu shi zhang	副市长	160095
 zhong bu	中部	160005
+qu chi fan	去吃饭	160000
 xia yi pi	下一批	159985
 wan can	晚餐	159950
 lin ju	邻居	159945
@@ -6922,6 +6927,8 @@ re shui	热水	150055
 neng li qiang	能力强	150050
 diao su	雕塑	150010
 ai ji	埃及	150005
+chi huo guo	吃火锅	150000
+chi le ma	吃了吗	150000
 shi yong de	使用的,实用的,适用的	150000
 jiao ao	骄傲	149975
 zhao le	找了,着了,招了,照了	149975
@@ -7125,6 +7132,8 @@ zong xian	总线,总嫌	145105
 lao hua	老化,老话	145100
 kai gong	开工	145080
 shi guo nei	是国内	145055
+chi wan fan	吃完饭,吃晚饭	145000
+hen duo ci	很多次,很多词	145000
 yao jin yi bu	要进一步	144990
 xin si	心思	144945
 da pian	大片	144935
@@ -7349,6 +7358,9 @@ nai shi	乃是	140060
 mei guo ren	美国人	140025
 cai qu de	采取的	140020
 gang hao	刚好	140015
+chi bu chi	吃不吃	140000
+chi wai mai	吃外卖	140000
+wo xiang shuo	我想说	140000
 lian shou	联手	139995
 zui hou yi ge	最后一个	139935
 guan zhi	管制,官职,观之,官至	139905
@@ -7581,6 +7593,12 @@ suo you xin xi	所有信息	135095
 shei ye	谁也	135070
 shui ye	谁也	135070
 ju ci	据此	135050
+chi fan ma	吃饭吗	135000
+chi wu fan	吃午饭	135000
+chi zao fan	吃早饭	135000
+hao chi ma	好吃吗	135000
+wo xiang da	我想打	135000
+wo xiang qu	我想去	135000
 zhi yong	只用,智勇	134995
 dao qian	道歉	134980
 you bei	又被	134975
@@ -7853,6 +7871,11 @@ hu jin tao	胡锦涛	130060
 bao chi zhe	保持着	130055
 wu suo wei	无所谓	130030
 shen me ye	什么也	130015
+bu hao chi	不好吃	130000
+chi ling shi	吃零食	130000
+wo xiang chi	我想吃	130000
+wo xiang wen	我想问	130000
+zhen hao chi	真好吃	130000
 bu shu yu	不属于	129990
 zuo qi	做起,坐骑,坐起	129985
 cai ke	才可	129975
@@ -8141,6 +8164,7 @@ xi ze	细则	125060
 zhi neng zai	只能在	125060
 shu zi dian shi	数字电视	125055
 ji ben yuan ze	基本原则	125030
+wo xiang de	我想的	125000
 hui guo	回国,回过	124995
 hui lai le	回来了	124965
 chu zhang	处长	124960
@@ -8447,6 +8471,9 @@ she wai	涉外	120090
 ren zhen de	认真的	120075
 chi jing	吃惊	120045
 gong zuo huan jing	工作环境	120040
+chi bu wan	吃不完	120000
+chi bu xia	吃不下	120000
+wo xiang dao	我想到	120000
 jiang dao	降到,讲到,将到	119975
 zhong guo ke xue yuan	中国科学院	119965
 jing ren	惊人	119955
@@ -23930,7 +23957,6 @@ xin li zhang ai	心理障碍	37180
 you hao chu	有好处	37180
 bao xiu ka	保修卡	37175
 biao shang	表上	37175
-chi shen me	吃什么	37175
 shang ce	上册,上策	37175
 shi wei xuan chuan bu	市委宣传部	37175
 zhu zu	驻足	37175
@@ -26645,7 +26671,6 @@ chao wo	朝我	32825
 hen duo nian	很多年	32825
 dai shen	待审	32820
 zu zhi bu men	组织部门	32820
-hen duo ci	很多次	32815
 lao dong bu men	劳动部门	32815
 mi hu	迷糊	32815
 dou bu yao	都不要	32810
@@ -29676,7 +29701,6 @@ shi fan cun	示范村	28830
 dang wai	党外	28825
 ni de yan jing	你的眼睛	28825
 wei hai shi	威海市	28825
-wo xiang shuo	我想说	28825
 yi ban yao	一般要	28825
 mian hua tang	棉花糖	28824
 chun ping	纯平	28820
@@ -30687,7 +30711,6 @@ ren wei ta	认为他	27605
 shou mang jiao luan	手忙脚乱	27605
 zheng zhi su zhi	政治素质	27605
 bu chou	不愁	27600
-chi wan fan	吃完饭,吃晚饭	27600
 ji ling	机灵	27600
 re men hua ti	热门话题	27600
 hao yu	好于	27595
@@ -41240,7 +41263,6 @@ nian sui	年岁	18700
 zhan wen	站稳	18700
 zu yue	租约	18700
 bu ran jiu	不然就	18695
-chi wan le	吃完了	18695
 feng quan	奉劝	18695
 kai xing	开行	18695
 shang ye ruan jian	商业软件	18695
@@ -42932,7 +42954,6 @@ jian she li du	建设力度	17685
 ke su xing	可塑性	17685
 mu bu xia jie	目不暇接	17685
 qiao mai	荞麦	17685
-wo xiang dao	我想到	17685
 xin shi qi shi dai	新石器时代	17685
 xiong you cheng zhu	胸有成竹	17685
 zou de shi	走的是	17685
@@ -45548,7 +45569,6 @@ yi liu da xue	一流大学	16300
 zhu guan ti	主观题	16300
 bei shou quan	被授权	16295
 bu shi hui yuan	不是会员	16295
-chi fan le	吃饭了	16295
 dao gua	倒挂	16295
 er ri you	二日游	16295
 fa xian hou	发现后	16295
@@ -48126,7 +48146,6 @@ shen yuan ying xiang	深远影响	15085
 sheng xun	声讯	15085
 shi gong fang an	施工方案	15085
 wang ye kuai zhao	网页快照	15085
-wo xiang qu	我想去	15085
 zheng zhi ju	政治局	15085
 ke xue ji jin	科学基金	15080
 lao gao	老高	15080
@@ -50595,7 +50614,6 @@ zhou li	周礼	14060
 zhuo dao	捉到	14060
 zu lin shi chang	租赁市场	14060
 cai dai	彩带	14055
-chi huo guo	吃火锅	14055
 ci tu pian	此图片	14055
 li quan	礼券	14055
 wo shi cong	我是从	14055
@@ -51322,7 +51340,6 @@ xin chuang kou	新窗口	13780
 yue jing qi	月经期	13780
 zai men wai	在门外	13780
 zai wo xin li	在我心里	13780
-chi wu fan	吃午饭	13775
 ji ben zheng ce	基本政策	13775
 kuai gong	快攻	13775
 ni fan xin li	逆反心理	13775

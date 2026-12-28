@@ -82,26 +82,55 @@ public final class QwertyKeyboardView: UIView {
     private var currentShiftState: ShiftState = .lowercase
     private var currentLanguageMode: InputLanguageMode = .chinese
     private var isComposingPinyin: Bool = false
+    private var hasAppliedLanguageAppearance: Bool = false
+    private var allInteractiveButtons: [KeyCapButton] = []
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
+        isMultipleTouchEnabled = true
         buildKeys()
         applyCustomConfig(CustomConfigStore.shared.config)
     }
 
     public required init?(coder: NSCoder) {
         super.init(coder: coder)
+        isMultipleTouchEnabled = true
         buildKeys()
         applyCustomConfig(CustomConfigStore.shared.config)
     }
 
-    public func keyButton(at point: CGPoint) -> KeyCapButton? {
-        for subview in subviews.reversed() {
-            if let btn = subview as? KeyCapButton, btn.frame.contains(point), !btn.isHidden {
-                return btn
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard !isHidden, isUserInteractionEnabled, alpha > 0.01, bounds.contains(point) else {
+            return nil
+        }
+        // 1. Direct hit on any key button
+        for btn in allInteractiveButtons where !btn.isHidden && btn.frame.contains(point) {
+            return btn
+        }
+        // 2. Preserve outer 8pt screen-edge anti-mistouch guard on Row 2
+        if let firstR2 = row2Buttons.first,
+           point.y >= firstR2.frame.minY && point.y <= firstR2.frame.maxY,
+           (point.x < 8 || point.x > bounds.width - 8) {
+            return nil
+        }
+        // 3. Snap gap touches (horizontal 5pt / vertical 10pt gaps) to nearest key -> ZERO dropped letters!
+        var bestBtn: KeyCapButton?
+        var bestDistSq: CGFloat = 22.0 * 22.0
+        for btn in allInteractiveButtons where !btn.isHidden {
+            let f = btn.frame
+            let dx = max(0, max(f.minX - point.x, point.x - f.maxX))
+            let dy = max(0, max(f.minY - point.y, point.y - f.maxY))
+            let dSq = dx * dx + dy * dy
+            if dSq < bestDistSq {
+                bestDistSq = dSq
+                bestBtn = btn
             }
         }
-        return nil
+        return bestBtn ?? super.hitTest(point, with: event)
+    }
+
+    public func keyButton(at point: CGPoint) -> KeyCapButton? {
+        return hitTest(point, with: nil) as? KeyCapButton
     }
 
     private func buildKeys() {
@@ -110,8 +139,8 @@ public final class QwertyKeyboardView: UIView {
 
         row2LeftDeadZone.backgroundColor = .clear
         row2RightDeadZone.backgroundColor = .clear
-        row2LeftDeadZone.isUserInteractionEnabled = true
-        row2RightDeadZone.isUserInteractionEnabled = true
+        row2LeftDeadZone.isUserInteractionEnabled = false
+        row2RightDeadZone.isUserInteractionEnabled = false
         addSubview(row2LeftDeadZone)
         addSubview(row2RightDeadZone)
 
@@ -193,6 +222,10 @@ public final class QwertyKeyboardView: UIView {
         returnButton.onTap = { [weak self] in self?.onReturnTap?() }
         addSubview(returnButton)
 
+        allInteractiveButtons = row1Buttons + row2Buttons + row3Buttons + [
+            shiftButton, backspaceButton,
+            symbolButton, numpadButton, commaButton, spaceButton, langButton, returnButton
+        ]
         updateLanguageAppearance(mode: .chinese, shiftState: .lowercase, isComposing: false)
     }
 
@@ -223,6 +256,7 @@ public final class QwertyKeyboardView: UIView {
                 btn.refreshThemeColors()
             }
         }
+        hasAppliedLanguageAppearance = false
         updateLanguageAppearance(
             mode: currentLanguageMode,
             shiftState: currentShiftState,
@@ -303,6 +337,13 @@ public final class QwertyKeyboardView: UIView {
     }
 
     public func updateLanguageAppearance(mode: InputLanguageMode, shiftState: ShiftState, isComposing: Bool) {
+        if hasAppliedLanguageAppearance
+            && currentLanguageMode == mode
+            && currentShiftState == shiftState
+            && isComposingPinyin == isComposing {
+            return
+        }
+        hasAppliedLanguageAppearance = true
         currentLanguageMode = mode
         currentShiftState = shiftState
         isComposingPinyin = isComposing

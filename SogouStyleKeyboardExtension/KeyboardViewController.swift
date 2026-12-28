@@ -34,6 +34,8 @@ public final class KeyboardViewController: UIInputViewController {
     private var activeHandwritingCandidates: [Candidate] = []
     private var swipeDeletedStack: [String] = []
     private var swipeClearedComposing: Bool = false
+    private var suppressTextDidChangeUntil: CFAbsoluteTime = 0
+    private var cachedDocContext: String = ""
 
     public override func viewDidLoad() {
         super.viewDidLoad()
@@ -43,7 +45,9 @@ public final class KeyboardViewController: UIInputViewController {
         applyPanelMode(.qwerty)
         refreshReturnKeyAppearance()
 
-        let initialSnap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
+        let initialCtx = textDocumentProxy.documentContextBeforeInput ?? ""
+        cachedDocContext = String(initialCtx.suffix(36))
+        let initialSnap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
         applySnapshot(initialSnap)
     }
 
@@ -54,8 +58,10 @@ public final class KeyboardViewController: UIInputViewController {
         updateSystemAppearanceMode()
         reloadCustomization()
         refreshReturnKeyAppearance()
+        let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+        cachedDocContext = String(ctx.suffix(36))
         if !engine.isComposing && activeHandwritingCandidates.isEmpty {
-            let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
+            let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         }
     }
@@ -87,15 +93,35 @@ public final class KeyboardViewController: UIInputViewController {
 
     public override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        // Skip redundant double-refresh immediately after our own insertText/deleteBackward!
+        if CFAbsoluteTimeGetCurrent() < suppressTextDidChangeUntil {
+            return
+        }
         let prevDark = KeyboardTheme.systemIsDark
         updateSystemAppearanceMode()
         if prevDark != KeyboardTheme.systemIsDark {
             reloadCustomization()
         }
         refreshReturnKeyAppearance()
+        let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+        cachedDocContext = String(ctx.suffix(36))
         if !engine.isComposing && activeHandwritingCandidates.isEmpty {
-            let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
+            let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
+        }
+    }
+
+    private func insertTextFast(_ text: String) {
+        suppressTextDidChangeUntil = CFAbsoluteTimeGetCurrent() + 0.16
+        textDocumentProxy.insertText(text)
+        cachedDocContext = String((cachedDocContext + text).suffix(36))
+    }
+
+    private func deleteBackwardFast() {
+        suppressTextDidChangeUntil = CFAbsoluteTimeGetCurrent() + 0.16
+        textDocumentProxy.deleteBackward()
+        if !cachedDocContext.isEmpty {
+            cachedDocContext.removeLast()
         }
     }
 
@@ -733,15 +759,11 @@ public final class KeyboardViewController: UIInputViewController {
             return
         }
         if engine.isComposing {
-            let snap = engine.deleteBackwardFromComposing(
-                documentContextBefore: textDocumentProxy.documentContextBeforeInput
-            )
+            let snap = engine.deleteBackwardFromComposing(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         } else {
-            textDocumentProxy.deleteBackward()
-            let snap = engine.refreshPredictions(
-                documentContextBefore: textDocumentProxy.documentContextBeforeInput
-            )
+            deleteBackwardFast()
+            let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         }
     }
@@ -868,10 +890,8 @@ public final class KeyboardViewController: UIInputViewController {
         } else if engine.isComposing, let first = engine.currentCandidates.first {
             commitCandidate(first)
         } else {
-            textDocumentProxy.insertText(" ")
-            let snap = engine.refreshPredictions(
-                documentContextBefore: textDocumentProxy.documentContextBeforeInput
-            )
+            insertTextFast(" ")
+            let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         }
     }
@@ -880,18 +900,14 @@ public final class KeyboardViewController: UIInputViewController {
         if let firstHw = activeHandwritingCandidates.first {
             commitCandidate(firstHw)
         } else if engine.isComposing {
-            let (raw, snap) = engine.commitRawComposing(
-                documentContextBefore: textDocumentProxy.documentContextBeforeInput
-            )
+            let (raw, snap) = engine.commitRawComposing(documentContextBefore: cachedDocContext)
             if !raw.isEmpty {
-                textDocumentProxy.insertText(raw)
+                insertTextFast(raw)
             }
             applySnapshot(snap)
         } else {
-            textDocumentProxy.insertText("\n")
-            let snap = engine.refreshPredictions(
-                documentContextBefore: textDocumentProxy.documentContextBeforeInput
-            )
+            insertTextFast("\n")
+            let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         }
     }
@@ -902,11 +918,8 @@ public final class KeyboardViewController: UIInputViewController {
         } else if engine.isComposing {
             commitTopIfComposing()
         }
-        textDocumentProxy.insertText(symbol)
-        let snap = engine.notifyDirectInsertion(
-            symbol,
-            documentContextBefore: textDocumentProxy.documentContextBeforeInput
-        )
+        insertTextFast(symbol)
+        let snap = engine.notifyDirectInsertion(symbol, documentContextBefore: cachedDocContext)
         applySnapshot(snap)
     }
 
@@ -937,23 +950,18 @@ public final class KeyboardViewController: UIInputViewController {
     }
 
     private func commitCandidate(_ candidate: Candidate) {
+        KeyCapButton.hideGlobalCallout()
         if candidate.source == .handwriting {
             clearAllHandwritingState()
-            textDocumentProxy.insertText(candidate.text)
-            let snap = engine.notifyDirectInsertion(
-                candidate.text,
-                documentContextBefore: textDocumentProxy.documentContextBeforeInput
-            )
+            insertTextFast(candidate.text)
+            let snap = engine.notifyDirectInsertion(candidate.text, documentContextBefore: cachedDocContext)
             applySnapshot(snap)
             return
         }
 
-        let (textToInsert, snap) = engine.commitCandidate(
-            candidate,
-            documentContextBefore: textDocumentProxy.documentContextBeforeInput
-        )
+        let (textToInsert, snap) = engine.commitCandidate(candidate, documentContextBefore: cachedDocContext)
         if !textToInsert.isEmpty {
-            textDocumentProxy.insertText(textToInsert)
+            insertTextFast(textToInsert)
         }
         applySnapshot(snap)
     }

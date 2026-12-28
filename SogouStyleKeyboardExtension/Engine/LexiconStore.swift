@@ -92,6 +92,64 @@ public final class LexiconStore {
         return list
     }
 
+    /// Matches 2..4 syllable inputs containing full syllables + partial/initial syllables
+    /// (e.g. `["hen","duo","c"]` -> 很多次/很多词, `["wo","xiang","d"]` -> 我想打/我想的, `["wei","shen","m"]` -> 为什么),
+    /// plus soft flat/retroflex (`c↔ch`, `s↔sh`, `z↔zh`) recovery!
+    public func wordsMatchingMixedSyllables(
+        _ typedSyllables: [String],
+        allowSoftRetroflex: Bool = true
+    ) -> [(entry: LexiconWordEntry, isExactPrefix: Bool)] {
+        guard typedSyllables.count >= 2 && typedSyllables.count <= 4 else { return [] }
+        var initials = ""
+        initials.reserveCapacity(typedSyllables.count)
+        for s in typedSyllables {
+            guard let first = s.first else { return [] }
+            initials.append(first)
+        }
+        phraseLock.lock()
+        let bucket = initialsIndex[initials] ?? []
+        phraseLock.unlock()
+        guard !bucket.isEmpty else { return [] }
+
+        var matches: [(entry: LexiconWordEntry, isExactPrefix: Bool)] = []
+        for entry in bucket {
+            let parts = entry.pinyin.split(separator: " ")
+            guard parts.count == typedSyllables.count else { continue }
+            var allExact = true
+            var allCompatible = true
+            for (candSub, typed) in zip(parts, typedSyllables) {
+                if candSub.hasPrefix(typed) {
+                    continue
+                }
+                allExact = false
+                if allowSoftRetroflex && Self.isSoftRetroflexPrefix(candidate: candSub, typed: typed) {
+                    continue
+                }
+                allCompatible = false
+                break
+            }
+            if allCompatible {
+                matches.append((entry, allExact))
+            }
+        }
+        matches.sort { lhs, rhs in
+            if lhs.isExactPrefix != rhs.isExactPrefix { return lhs.isExactPrefix }
+            return lhs.entry.frequency > rhs.entry.frequency
+        }
+        return matches
+    }
+
+    private static func isSoftRetroflexPrefix(candidate: Substring, typed: String) -> Bool {
+        guard let first = typed.first, first == "c" || first == "s" || first == "z" else { return false }
+        if typed.count >= 2 && typed.dropFirst().first == "h" {
+            let alt = String(first) + typed.dropFirst(2)
+            return candidate.hasPrefix(alt)
+        } else {
+            let alt = String(first) + "h" + typed.dropFirst()
+            return candidate.hasPrefix(alt)
+        }
+    }
+
     public func zhBigramNexts(for prev: String) -> [BigramEntry] {
         guard let csv = zhBigramsCSV[prev] else { return [] }
         return csv.split(separator: ",").enumerated().map { idx, sub in
@@ -233,18 +291,21 @@ public final class LexiconStore {
             csvMap[py] = wordsCSV
             freqMap[py] = freq
 
-            if lineIdx < 7000 {
+            if lineIdx < 38000 {
                 var initials = ""
                 var sylCount = 0
                 for syl in py.split(separator: " ") {
                     if let first = syl.first { initials.append(first) }
                     sylCount += 1
                 }
-                if sylCount >= 2 && sylCount <= 4,
-                   let firstWord = wordsCSV.split(separator: ",", maxSplits: 1).first {
+                if sylCount >= 2 && sylCount <= 4 {
                     var arr = initMap[initials] ?? []
-                    if arr.count < 8 {
-                        arr.append(LexiconWordEntry(word: String(firstWord), pinyin: py, frequency: freq))
+                    if arr.count < 16 {
+                        for (wIdx, wordSub) in wordsCSV.split(separator: ",").prefix(2).enumerated() {
+                            if arr.count >= 16 { break }
+                            let decayed = max(10, freq - wIdx * max(50, freq / 10))
+                            arr.append(LexiconWordEntry(word: String(wordSub), pinyin: py, frequency: decayed))
+                        }
                         initMap[initials] = arr
                     }
                 }

@@ -22,7 +22,7 @@ final class MainViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "搜狗风 26 键"
+        title = "搜狗风 26 键 v1.4.1"
         view.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1.0)
         setupBaseLayout()
         renderSelectedTab()
@@ -125,7 +125,7 @@ final class MainViewController: UIViewController {
         coreCard.addArrangedSubview(makeToggleRow("英文选词上屏自动补空格", isOn: KeyboardSettings.shared.englishAutoSpaceEnabled) {
             KeyboardSettings.shared.englishAutoSpaceEnabled = $0
         })
-        coreCard.addArrangedSubview(makeToggleRow("按键轻触震动反馈", isOn: KeyboardSettings.shared.hapticFeedbackEnabled) {
+        coreCard.addArrangedSubview(makeToggleRow("打字震动反馈（默认关闭）", isOn: KeyboardSettings.shared.hapticFeedbackEnabled) {
             KeyboardSettings.shared.hapticFeedbackEnabled = $0
         })
         contentStack.addArrangedSubview(coreCard)
@@ -183,7 +183,10 @@ final class MainViewController: UIViewController {
         bsModeSeg.addTarget(self, action: #selector(backspaceSwipeModeChanged(_:)), for: .valueChanged)
         feelCard.addArrangedSubview(makeLabeledField("删除键左滑快速删除（有编码时自动先清空编码）", field: bsModeSeg))
 
-        feelCard.addArrangedSubview(makeToggleRow("启用仓风下划手势（每个键可独立定制）", isOn: cfg.enableSwipeDown) { isOn in
+        feelCard.addArrangedSubview(makeToggleRow("打字震动反馈（默认关闭）", isOn: KeyboardSettings.shared.hapticFeedbackEnabled) { isOn in
+            KeyboardSettings.shared.hapticFeedbackEnabled = isOn
+        })
+        feelCard.addArrangedSubview(makeToggleRow("启用仓风下划手势（默认关闭，防误触）", isOn: cfg.enableSwipeDown) { isOn in
             CustomConfigStore.shared.update { $0.enableSwipeDown = isOn }
         })
         feelCard.addArrangedSubview(makeToggleRow("按键上方显示上划角标", isOn: cfg.showTopHints) { isOn in

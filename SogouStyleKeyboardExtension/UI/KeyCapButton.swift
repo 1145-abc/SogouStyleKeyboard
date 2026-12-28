@@ -258,16 +258,12 @@ public final class KeyCapButton: UIControl {
 
     private var longPressTimer: Timer?
     private var repeatTimer: Timer?
-    private static let hapticLight: UIImpactFeedbackGenerator = {
-        let g = UIImpactFeedbackGenerator(style: .light)
-        g.prepare()
-        return g
-    }()
-    private static let hapticSelection: UISelectionFeedbackGenerator = {
-        let g = UISelectionFeedbackGenerator()
-        g.prepare()
-        return g
-    }()
+    private static var hapticLight: UIImpactFeedbackGenerator?
+    private static var hapticSelection: UISelectionFeedbackGenerator?
+
+    public static func hideGlobalCallout() {
+        ReusableKeyCalloutView.shared.hide()
+    }
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -298,6 +294,7 @@ public final class KeyCapButton: UIControl {
         guard !didFlushByRollover, behavior == .standard, activeGesture == .primary else { return }
         didFlushByRollover = true
         cancelTimers()
+        ReusableKeyCalloutView.shared.hide()
         isHighlighted = false
         updateAppearance()
         onTap?()
@@ -305,6 +302,7 @@ public final class KeyCapButton: UIControl {
 
     private func setupView() {
         isExclusiveTouch = false
+        isMultipleTouchEnabled = true
         layer.cornerRadius = KeyboardTheme.keyCornerRadius
         layer.borderWidth = 0
         layer.shadowColor = UIColor.black.cgColor
@@ -413,8 +411,11 @@ public final class KeyCapButton: UIControl {
             fill = isHighlighted ? UIColor(white: 1.0, alpha: 0.14) : .clear
         }
 
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         backgroundColor = fill
         layer.shadowOpacity = (keyStyle == .borderless) ? 0 : KeyboardTheme.keyShadowOpacity
+        CATransaction.commit()
         hintLabel.textColor = (activeGesture == .swipeUp || activeGesture == .longPressCard)
             ? KeyboardTheme.secondaryHintActive
             : KeyboardTheme.secondaryHintText
@@ -476,16 +477,19 @@ public final class KeyCapButton: UIControl {
             }
 
         case .backspace:
+            ReusableKeyCalloutView.shared.hide()
             longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.28, repeats: false) { [weak self] _ in
                 self?.startBackspaceRepeat()
             }
 
         case .spaceTrackpad:
+            ReusableKeyCalloutView.shared.hide()
             longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.22, repeats: false) { [weak self] _ in
                 self?.enterTrackpadMode()
             }
 
         case .shift:
+            ReusableKeyCalloutView.shared.hide()
             break
         }
     }
@@ -515,7 +519,8 @@ public final class KeyCapButton: UIControl {
 
         switch behavior {
         case .standard:
-            if dy <= -threshold && secondaryOutput != nil && onSecondary != nil {
+            let verticalDominant = abs(dy) > abs(dx) * 1.15
+            if dy <= -threshold && verticalDominant && secondaryOutput != nil && onSecondary != nil {
                 if activeGesture != .swipeUp {
                     longPressTimer?.invalidate()
                     longPressTimer = nil
@@ -526,7 +531,7 @@ public final class KeyCapButton: UIControl {
                         showCallout(text: sec, accented: true)
                     }
                 }
-            } else if dy >= threshold && cfg.enableSwipeDown && swipeDownOutput != nil && onSwipeDown != nil {
+            } else if dy >= threshold && verticalDominant && cfg.enableSwipeDown && swipeDownOutput != nil && onSwipeDown != nil {
                 if activeGesture != .swipeDown {
                     longPressTimer?.invalidate()
                     longPressTimer = nil
@@ -537,7 +542,7 @@ public final class KeyCapButton: UIControl {
                         showCallout(text: down, accented: true)
                     }
                 }
-            } else if abs(dy) < threshold * 0.45 && (activeGesture == .swipeUp || activeGesture == .swipeDown) {
+            } else if abs(dy) < threshold * 0.55 && (activeGesture == .swipeUp || activeGesture == .swipeDown) {
                 activeGesture = .primary
                 updateAppearance()
                 if showsPopup && !primaryTitle.isEmpty {
@@ -842,11 +847,21 @@ public final class KeyCapButton: UIControl {
 
     private func triggerLightHaptic() {
         guard KeyboardSettings.shared.hapticFeedbackEnabled else { return }
-        Self.hapticLight.impactOccurred(intensity: 0.32)
+        if Self.hapticLight == nil {
+            let g = UIImpactFeedbackGenerator(style: .light)
+            g.prepare()
+            Self.hapticLight = g
+        }
+        Self.hapticLight?.impactOccurred(intensity: 0.32)
     }
 
     private func triggerSelectionHaptic() {
         guard KeyboardSettings.shared.hapticFeedbackEnabled else { return }
-        Self.hapticSelection.selectionChanged()
+        if Self.hapticSelection == nil {
+            let g = UISelectionFeedbackGenerator()
+            g.prepare()
+            Self.hapticSelection = g
+        }
+        Self.hapticSelection?.selectionChanged()
     }
 }

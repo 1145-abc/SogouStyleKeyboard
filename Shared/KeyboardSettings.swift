@@ -41,7 +41,7 @@ public final class KeyboardSettings {
     private enum Keys {
         static let pinyinScheme = "kb.pinyinScheme"
         static let fuzzyPinyin = "kb.fuzzyPinyin"
-        static let hapticFeedback = "kb.hapticFeedback"
+        static let hapticFeedback = "kb.hapticFeedback.v2"
         static let smartPrediction = "kb.smartPrediction"
         static let englishAutoSpace = "kb.englishAutoSpace"
         static let fullWidthSymbols = "kb.fullWidthSymbols"
@@ -87,7 +87,7 @@ public final class KeyboardSettings {
     }
 
     public var hapticFeedbackEnabled: Bool {
-        get { defaults.object(forKey: Keys.hapticFeedback) as? Bool ?? true }
+        get { defaults.object(forKey: Keys.hapticFeedback) as? Bool ?? false }
         set { defaults.set(newValue, forKey: Keys.hapticFeedback) }
     }
 

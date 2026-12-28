@@ -36,7 +36,8 @@ public struct TypoCorrector {
         "m": ["j", "n"]
     ]
 
-    /// Fast (<0.4ms) typo suggestions for broken or unmatched short/medium pinyin (len 3..10).
+    /// Fast (<0.6ms) typo suggestions for broken, vowel-dropped, or flat/retroflex pinyin (len 3..14).
+    /// Handles `weshenm -> 为什么`, `cifan -> 吃饭`, `haoci -> 好吃`, `woxiag -> 我想`, `nihoa -> 你好`.
     public static func suggestPinyinCorrections(
         for raw: String,
         segmenter: PinyinSegmenter,
@@ -44,7 +45,7 @@ public struct TypoCorrector {
         habitStore: UserHabitStore
     ) -> [(word: String, score: Double)] {
         let lower = raw.lowercased().replacingOccurrences(of: "'", with: "")
-        guard lower.count >= 3 && lower.count <= 10 else { return [] }
+        guard lower.count >= 3 && lower.count <= 14 else { return [] }
         if lexicon.validSyllables.contains(lower) { return [] }
 
         var hits: [(word: String, score: Double)] = []
@@ -54,13 +55,26 @@ public struct TypoCorrector {
         func evaluate(_ candidateStr: String, penalty: Double) {
             guard candidateStr != lower, triedKeys.insert(candidateStr).inserted else { return }
             let seg = segmenter.segment(candidateStr, scheme: .fullPinyin)
-            guard seg.isAllCompleteValid else { return }
-            let key = seg.syllables.joined(separator: " ")
-            if let entries = lexicon.words(forPinyin: key) {
-                for entry in entries.prefix(2) where seenWords.insert(entry.word).inserted {
-                    let habitBoost = habitStore.unigramBoost(for: entry.word) * 120.0
-                    let s = min(Double(entry.frequency), 220_000.0) * 0.7 + habitBoost - penalty
-                    hits.append((entry.word, s))
+            if seg.isAllCompleteValid {
+                let key = seg.syllables.joined(separator: " ")
+                if let entries = lexicon.words(forPinyin: key) {
+                    for entry in entries.prefix(2) where seenWords.insert(entry.word).inserted {
+                        let habitBoost = habitStore.unigramBoost(for: entry.word) * 120.0
+                        let s = min(Double(entry.frequency), 260_000.0) * 0.8 + habitBoost - penalty
+                        hits.append((entry.word, s))
+                    }
+                }
+            } else if seg.syllables.count >= 2 && seg.syllables.count <= 4 {
+                // Allow partial-tail mixed-initial match (`weshenm` -> `weishenm` -> ["wei","shen","m"] -> 为什么!)
+                let prefixValid = seg.syllables.dropLast().allSatisfy { lexicon.validSyllables.contains($0) }
+                if prefixValid {
+                    for item in lexicon.wordsMatchingMixedSyllables(seg.syllables, allowSoftRetroflex: true).prefix(2) {
+                        guard seenWords.insert(item.entry.word).inserted else { continue }
+                        let habitBoost = habitStore.unigramBoost(for: item.entry.word) * 120.0
+                        let softPen: Double = item.isExactPrefix ? 0 : 12_000
+                        let s = min(Double(item.entry.frequency), 260_000.0) * 0.78 + habitBoost - penalty - softPen
+                        hits.append((item.entry.word, s))
+                    }
                 }
             }
         }
@@ -74,34 +88,47 @@ public struct TypoCorrector {
             evaluate(deduped, penalty: 12_000)
         }
 
-        // 2. Adjacent transpositions ("nihoa" -> "nihao", "shneme" -> "shenme", "woemn" -> "women")
-        for i in 0..<(chars.count - 1) where chars[i] != chars[i + 1] {
-            var swapped = chars
-            swapped.swapAt(i, i + 1)
-            evaluate(String(swapped), penalty: 18_000)
-            if hits.count >= 6 { break }
+        // 2. Targeted missing letter insertion:
+        //    - Missing 'i' after 'e' ("weshenm" -> "weishenm" -> 为什么, "meyou" -> "meiyou")
+        //    - Missing 'h' after c/s/z ("cifan" -> "chifan", "haoci" -> "haochi", "cibao" -> "chibao")
+        //    - Missing 'n'/'g'/'i'/'u' ("woxiag" -> "woxiang", "jintan" -> "jintian", "sho" -> "shuo")
+        let eiInitials: Set<Character> = ["w", "m", "l", "n", "f", "g", "h", "b", "p", "d", "z", "s"]
+        for i in 1...chars.count {
+            let before = chars[i - 1]
+            let after: Character? = (i < chars.count) ? chars[i] : nil
+            if before == "e" && after != "i" && i >= 2 && eiInitials.contains(chars[i - 2]) {
+                var c = chars; c.insert("i", at: i); evaluate(String(c), penalty: 15_000)
+            }
+            if (before == "c" || before == "s" || before == "z") && after != "h" {
+                var c = chars; c.insert("h", at: i); evaluate(String(c), penalty: 16_000)
+            }
+            if after == "g" && before != "n" {
+                var c = chars; c.insert("n", at: i); evaluate(String(c), penalty: 18_000)
+            }
+            if before == "n" && after != "g" {
+                var c = chars; c.insert("g", at: i); evaluate(String(c), penalty: 20_000)
+            }
+            if (after == "a" || after == "o") && before != "i" && before != "u" {
+                var ci = chars; ci.insert("i", at: i); evaluate(String(ci), penalty: 22_000)
+            }
+            if after == "o" && before != "u" && before != "i" {
+                var cu = chars; cu.insert("u", at: i); evaluate(String(cu), penalty: 22_000)
+            }
+            if hits.count >= 8 { break }
         }
 
-        // 3. Targeted missing nasal/medial insertion ("woxiag" -> "woxiang", "sheme" -> "shenme", "jintan" -> "jintian")
-        if hits.count < 4 {
-            for i in 1...chars.count {
-                let before = chars[i - 1]
-                let after: Character? = (i < chars.count) ? chars[i] : nil
-                if after == "g" && before != "n" {
-                    var c = chars; c.insert("n", at: i); evaluate(String(c), penalty: 20_000)
-                }
-                if before == "n" && after != "g" {
-                    var c = chars; c.insert("g", at: i); evaluate(String(c), penalty: 22_000)
-                }
-                if (after == "a" || after == "o") && before != "i" && before != "u" {
-                    var ci = chars; ci.insert("i", at: i); evaluate(String(ci), penalty: 24_000)
-                }
-                if hits.count >= 6 { break }
+        // 3. Adjacent transpositions ("nihoa" -> "nihao", "shneme" -> "shenme", "woemn" -> "women")
+        if hits.count < 6 {
+            for i in 0..<(chars.count - 1) where chars[i] != chars[i + 1] {
+                var swapped = chars
+                swapped.swapAt(i, i + 1)
+                evaluate(String(swapped), penalty: 18_000)
+                if hits.count >= 8 { break }
             }
         }
 
         // 4. Stray extra letter deletion ("diasan" -> "disan")
-        if hits.count < 4 && chars.count >= 4 {
+        if hits.count < 5 && chars.count >= 4 {
             for i in 0..<chars.count {
                 var c = chars; c.remove(at: i)
                 evaluate(String(c), penalty: 26_000)
@@ -109,7 +136,7 @@ public struct TypoCorrector {
             }
         }
 
-        // 5. Tight QWERTY neighbor substitutions (only 2-3 immediate neighbors, capped for <0.3ms!)
+        // 5. Tight QWERTY neighbor substitutions (capped for <0.3ms!)
         if hits.count < 3 && chars.count <= 9 {
             for i in 0..<chars.count {
                 guard let nbs = qwertyNeighbors[chars[i]] else { continue }
@@ -124,7 +151,7 @@ public struct TypoCorrector {
         }
 
         hits.sort { $0.score > $1.score }
-        return Array(hits.prefix(4))
+        return Array(hits.prefix(5))
     }
 
     /// Corrects a single 2-syllable window inside a long sentence (e.g. `dia`+`san` -> `di san` = 第三,
