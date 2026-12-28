@@ -131,6 +131,31 @@ public struct CustomBigramEntry: Codable, Equatable {
     }
 }
 
+public enum KeyboardColorScheme: String, CaseIterable, Codable {
+    case allGray = "allGray"
+    case sogouOrange = "sogouOrange"
+    case pureDark = "pureDark"
+    case iosBlue = "iosBlue"
+
+    public var displayName: String {
+        switch self {
+        case .allGray: return "极简全灰"
+        case .sogouOrange: return "搜狗暖橙"
+        case .pureDark: return "深邃纯黑"
+        case .iosBlue: return "苹果清爽蓝"
+        }
+    }
+
+    public var shortName: String {
+        switch self {
+        case .allGray: return "全灰"
+        case .sogouOrange: return "暖橙"
+        case .pureDark: return "纯黑"
+        case .iosBlue: return "蓝调"
+        }
+    }
+}
+
 public enum BackspaceSwipeLeftMode: String, CaseIterable, Codable {
     case slideFastDelete = "slideFastDelete"
     case deleteToPunctuation = "deleteToPunctuation"
@@ -153,12 +178,79 @@ public struct KeyboardCustomConfig: Codable, Equatable {
     public var swipeThreshold: CGFloat
     public var longPressDuration: Double
     public var heightPreset: KeyboardHeightPreset
-    public var glassDarkness: Double // 0.45 (light) ... 0.85 (deep)
+    public var colorScheme: KeyboardColorScheme
+    public var candidateFontSize: CGFloat
+    public var composingFontSize: CGFloat
+    public var candidateBarHeight: CGFloat
+    public var glassDarkness: Double // 0.15 ... 0.85
     public var handwritingHighAccuracy: Bool
     public var handwritingAutoDelay: Double
     public var backspaceSwipeMode: BackspaceSwipeLeftMode
     public var customPhrases: [CustomPhraseEntry]
     public var customBigrams: [CustomBigramEntry]
+
+    public init(
+        keyProfiles: [String: KeySwipeProfile],
+        enableSwipeDown: Bool,
+        showTopHints: Bool,
+        showBottomHints: Bool,
+        showKeyPopup: Bool,
+        swipeThreshold: CGFloat,
+        longPressDuration: Double,
+        heightPreset: KeyboardHeightPreset,
+        colorScheme: KeyboardColorScheme,
+        candidateFontSize: CGFloat,
+        composingFontSize: CGFloat,
+        candidateBarHeight: CGFloat,
+        glassDarkness: Double,
+        handwritingHighAccuracy: Bool,
+        handwritingAutoDelay: Double,
+        backspaceSwipeMode: BackspaceSwipeLeftMode,
+        customPhrases: [CustomPhraseEntry],
+        customBigrams: [CustomBigramEntry]
+    ) {
+        self.keyProfiles = keyProfiles
+        self.enableSwipeDown = enableSwipeDown
+        self.showTopHints = showTopHints
+        self.showBottomHints = showBottomHints
+        self.showKeyPopup = showKeyPopup
+        self.swipeThreshold = swipeThreshold
+        self.longPressDuration = longPressDuration
+        self.heightPreset = heightPreset
+        self.colorScheme = colorScheme
+        self.candidateFontSize = candidateFontSize
+        self.composingFontSize = composingFontSize
+        self.candidateBarHeight = candidateBarHeight
+        self.glassDarkness = glassDarkness
+        self.handwritingHighAccuracy = handwritingHighAccuracy
+        self.handwritingAutoDelay = handwritingAutoDelay
+        self.backspaceSwipeMode = backspaceSwipeMode
+        self.customPhrases = customPhrases
+        self.customBigrams = customBigrams
+    }
+
+    public init(from decoder: Decoder) throws {
+        let def = KeyboardCustomConfig.defaultSogouProfile()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.keyProfiles = (try? c.decodeIfPresent([String: KeySwipeProfile].self, forKey: .keyProfiles)) ?? def.keyProfiles
+        self.enableSwipeDown = (try? c.decodeIfPresent(Bool.self, forKey: .enableSwipeDown)) ?? def.enableSwipeDown
+        self.showTopHints = (try? c.decodeIfPresent(Bool.self, forKey: .showTopHints)) ?? def.showTopHints
+        self.showBottomHints = (try? c.decodeIfPresent(Bool.self, forKey: .showBottomHints)) ?? def.showBottomHints
+        self.showKeyPopup = (try? c.decodeIfPresent(Bool.self, forKey: .showKeyPopup)) ?? def.showKeyPopup
+        self.swipeThreshold = (try? c.decodeIfPresent(CGFloat.self, forKey: .swipeThreshold)) ?? def.swipeThreshold
+        self.longPressDuration = (try? c.decodeIfPresent(Double.self, forKey: .longPressDuration)) ?? def.longPressDuration
+        self.heightPreset = (try? c.decodeIfPresent(KeyboardHeightPreset.self, forKey: .heightPreset)) ?? def.heightPreset
+        self.colorScheme = (try? c.decodeIfPresent(KeyboardColorScheme.self, forKey: .colorScheme)) ?? def.colorScheme
+        self.candidateFontSize = (try? c.decodeIfPresent(CGFloat.self, forKey: .candidateFontSize)) ?? def.candidateFontSize
+        self.composingFontSize = (try? c.decodeIfPresent(CGFloat.self, forKey: .composingFontSize)) ?? def.composingFontSize
+        self.candidateBarHeight = (try? c.decodeIfPresent(CGFloat.self, forKey: .candidateBarHeight)) ?? def.candidateBarHeight
+        self.glassDarkness = (try? c.decodeIfPresent(Double.self, forKey: .glassDarkness)) ?? def.glassDarkness
+        self.handwritingHighAccuracy = (try? c.decodeIfPresent(Bool.self, forKey: .handwritingHighAccuracy)) ?? def.handwritingHighAccuracy
+        self.handwritingAutoDelay = (try? c.decodeIfPresent(Double.self, forKey: .handwritingAutoDelay)) ?? def.handwritingAutoDelay
+        self.backspaceSwipeMode = (try? c.decodeIfPresent(BackspaceSwipeLeftMode.self, forKey: .backspaceSwipeMode)) ?? def.backspaceSwipeMode
+        self.customPhrases = (try? c.decodeIfPresent([CustomPhraseEntry].self, forKey: .customPhrases)) ?? def.customPhrases
+        self.customBigrams = (try? c.decodeIfPresent([CustomBigramEntry].self, forKey: .customBigrams)) ?? def.customBigrams
+    }
 
     public static func defaultSogouProfile() -> KeyboardCustomConfig {
         var profiles: [String: KeySwipeProfile] = [:]
@@ -204,8 +296,12 @@ public struct KeyboardCustomConfig: Codable, Equatable {
             showBottomHints: false,
             showKeyPopup: false,
             swipeThreshold: 13.0,
-            longPressDuration: 0.22,
+            longPressDuration: 0.24,
             heightPreset: .standard,
+            colorScheme: .allGray,
+            candidateFontSize: 19.0,
+            composingFontSize: 12.0,
+            candidateBarHeight: 46.0,
             glassDarkness: 0.22,
             handwritingHighAccuracy: true,
             handwritingAutoDelay: 0.42,

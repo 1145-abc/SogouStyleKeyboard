@@ -217,7 +217,28 @@ public final class QwertyKeyboardView: UIView {
         return btn
     }
 
+    public func refreshThemeColors() {
+        for sub in subviews {
+            if let btn = sub as? KeyCapButton {
+                btn.refreshThemeColors()
+            }
+        }
+    }
+
     public func applyCustomConfig(_ config: KeyboardCustomConfig) {
+        let cardOptionPresets: [String: [String]] = [
+            "q": ["1", "①", "一"], "w": ["2", "②", "二"], "e": ["3", "③", "三"],
+            "r": ["4", "④", "四"], "t": ["5", "⑤", "五"], "y": ["6", "⑥", "六"],
+            "u": ["7", "⑦", "七"], "i": ["8", "⑧", "八"], "o": ["9", "⑨", "九"],
+            "p": ["0", "⑩", "零"],
+            "a": ["~", "～", "—"], "s": ["/", "\\", "、"], "d": [":", "："],
+            "f": [";", "；"], "g": ["(", "（", "[", "【"], "h": [")", "）", "]", "】"],
+            "j": ["@", "·", "•"], "k": ["“", "\"", "「", "《"], "l": ["”", "\"", "」", "》"],
+            "z": ["-", "—", "·"], "x": ["_", "-", "×"], "c": ["#", "¥", "$"],
+            "v": ["?", "？", "¿"], "b": ["!", "！", "¡"], "n": ["，", ",", "、"],
+            "m": ["。", ".", "……"]
+        ]
+
         func configureButton(_ btn: KeyCapButton, keyId: String, fallbackSecondary: String) {
             let profile = config.keyProfiles[keyId]
                 ?? KeySwipeProfile(swipeUp: .text(fallbackSecondary), swipeDown: .none, longPress: .text(fallbackSecondary))
@@ -238,6 +259,20 @@ public final class QwertyKeyboardView: UIView {
 
             let lpLabel = profile.longPress.displayLabel
             btn.longPressOutput = lpLabel.isEmpty ? nil : lpLabel
+            if case .text(let t) = profile.longPress {
+                var opts = cardOptionPresets[keyId] ?? [t]
+                if opts.first != t {
+                    opts.removeAll { $0 == t }
+                    opts.insert(t, at: 0)
+                }
+                btn.longPressCardOptions = opts
+                btn.onLongPressSelectOption = { [weak self] chosen in
+                    self?.onCustomAction?(.text(chosen))
+                }
+            } else {
+                btn.longPressCardOptions = lpLabel.isEmpty ? [] : [lpLabel]
+                btn.onLongPressSelectOption = nil
+            }
             btn.onLongPress = (profile.longPress == .none) ? nil : { [weak self] in
                 self?.onCustomAction?(profile.longPress)
             }
@@ -301,10 +336,18 @@ public final class QwertyKeyboardView: UIView {
             commaButton.primaryTitle = "，"
             commaButton.topHintTitle = "。"
             commaButton.secondaryOutput = "。"
+            commaButton.longPressCardOptions = ["。", "？", "！", "、", "……"]
+            commaButton.onLongPressSelectOption = { [weak self] chosen in
+                self?.onCustomAction?(.text(chosen))
+            }
         } else {
             commaButton.primaryTitle = ","
             commaButton.topHintTitle = "."
             commaButton.secondaryOutput = "."
+            commaButton.longPressCardOptions = [".", "?", "!", ";", ":"]
+            commaButton.onLongPressSelectOption = { [weak self] chosen in
+                self?.onCustomAction?(.text(chosen))
+            }
         }
 
         let attributed = NSMutableAttributedString()

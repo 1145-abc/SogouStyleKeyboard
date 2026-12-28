@@ -154,6 +154,12 @@ public final class HandwritingKeyboardView: UIView {
         addSubview(undoButton)
     }
 
+    public func refreshThemeColors() {
+        for sub in subviews {
+            if let btn = sub as? KeyCapButton { btn.refreshThemeColors() }
+        }
+    }
+
     public func updateReturnKey(type: UIReturnKeyType) {
         let (title, useAccent) = QwertyKeyboardView.returnKeyPresentation(for: type)
         returnButton.primaryTitle = title

@@ -137,11 +137,46 @@ final class MainViewController: UIViewController {
         let cfg = CustomConfigStore.shared.config
 
         // 1. Layout & Feel
-        let feelCard = makeCard(title: "外观、手感与手写参数")
+        let feelCard = makeCard(title: "外观、配色、字号与手感")
+        let colorSeg = UISegmentedControl(items: KeyboardColorScheme.allCases.map { $0.shortName })
+        colorSeg.selectedSegmentIndex = KeyboardColorScheme.allCases.firstIndex(of: cfg.colorScheme) ?? 0
+        colorSeg.addTarget(self, action: #selector(colorSchemeChanged(_:)), for: .valueChanged)
+        feelCard.addArrangedSubview(makeLabeledField("界面配色（默认极简全灰）", field: colorSeg))
+
         let heightSeg = UISegmentedControl(items: KeyboardHeightPreset.allCases.map { $0.displayName })
         heightSeg.selectedSegmentIndex = KeyboardHeightPreset.allCases.firstIndex(of: cfg.heightPreset) ?? 1
         heightSeg.addTarget(self, action: #selector(heightPresetChanged(_:)), for: .valueChanged)
         feelCard.addArrangedSubview(makeLabeledField("键盘高度", field: heightSeg))
+
+        feelCard.addArrangedSubview(makeSliderRow(
+            title: "候选栏字体大小",
+            value: Float(cfg.candidateFontSize),
+            min: 15,
+            max: 24,
+            format: "%.0f pt"
+        ) { val in
+            CustomConfigStore.shared.update { $0.candidateFontSize = CGFloat(round(val)) }
+        })
+
+        feelCard.addArrangedSubview(makeSliderRow(
+            title: "编码区字体大小",
+            value: Float(cfg.composingFontSize),
+            min: 10,
+            max: 16,
+            format: "%.0f pt"
+        ) { val in
+            CustomConfigStore.shared.update { $0.composingFontSize = CGFloat(round(val)) }
+        })
+
+        feelCard.addArrangedSubview(makeSliderRow(
+            title: "候选栏高度",
+            value: Float(cfg.candidateBarHeight),
+            min: 38,
+            max: 54,
+            format: "%.0f pt"
+        ) { val in
+            CustomConfigStore.shared.update { $0.candidateBarHeight = CGFloat(round(val)) }
+        })
 
         let bsModeSeg = UISegmentedControl(items: BackspaceSwipeLeftMode.allCases.map { $0.displayName })
         bsModeSeg.selectedSegmentIndex = BackspaceSwipeLeftMode.allCases.firstIndex(of: cfg.backspaceSwipeMode) ?? 0
@@ -311,6 +346,13 @@ final class MainViewController: UIViewController {
         let schemes = PinyinInputScheme.allCases
         guard sender.selectedSegmentIndex >= 0 && sender.selectedSegmentIndex < schemes.count else { return }
         KeyboardSettings.shared.pinyinScheme = schemes[sender.selectedSegmentIndex]
+    }
+
+    @objc private func colorSchemeChanged(_ sender: UISegmentedControl) {
+        let schemes = KeyboardColorScheme.allCases
+        guard sender.selectedSegmentIndex >= 0 && sender.selectedSegmentIndex < schemes.count else { return }
+        let selected = schemes[sender.selectedSegmentIndex]
+        CustomConfigStore.shared.update { $0.colorScheme = selected }
     }
 
     @objc private func heightPresetChanged(_ sender: UISegmentedControl) {

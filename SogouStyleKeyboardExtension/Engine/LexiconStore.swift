@@ -11,11 +11,12 @@ public struct BigramEntry {
     public let weight: Int
 }
 
-/// Memory-lean, high-speed lexicon store built for iOS Keyboard Extension (~8 MB RAM total):
-/// - 8,105 Chinese single characters (414 syllables)
-/// - 36,000 high-frequency Chinese phrases (rime-ice base) stored compactly as CSV strings
-/// - 6,300+ Chinese & English bigram triggers (35,000+ next-word & punctuation pairs)
-/// - 10,000+ English words indexed via sorted binary-search array (0.02ms prefix lookup)
+/// Memory-lean, high-speed lexicon store (~9 MB RAM total):
+/// - 8,105 Chinese single chars (414 syllables)
+/// - 36,000 Chinese phrases (rime-ice base)
+/// - 6,300+ Chinese & English bigram triggers
+/// - 10,000+ English words (binary-search) + curated hot tech/AI terms (`ChatGPT`, `Gemini`, `token`, ...)
+/// - Semantic Emoji & Symbol suggestions (`笑` -> 😂😄, `百分比` -> %)
 public final class LexiconStore {
     public static let shared = LexiconStore()
 
@@ -23,24 +24,26 @@ public final class LexiconStore {
     public private(set) var validSyllables: Set<String> = []
     private var sortedSyllables: [String] = []
 
-    // Compact storage: pinyin -> "词1,词2,词3" and top frequency
     private var wordsCSVByPinyin: [String: String] = [:]
     private var wordsFreqByPinyin: [String: Int] = [:]
-    // Initials index for top high-frequency phrases (e.g. "jt" -> [("今天", "jin tian", freq)])
     private var initialsIndex: [String: [LexiconWordEntry]] = [:]
 
-    // Compact bigrams: prev -> "下词1,下词2,..."
     private var zhBigramsCSV: [String: String] = [:]
     private var enBigramsCSV: [String: String] = [:]
 
-    // English words: sorted array for O(log N) prefix search + exact frequency map
     private var enSortedWords: [String] = []
     private var enFrequencyMap: [String: Int] = [:]
+
+    // Curated hot English/tech terms (lowercase key -> properly-cased display like "ChatGPT", "Gemini", "token")
+    private var hotEnglishMap: [String: String] = [:]
+    private var hotEnglishKeysSorted: [String] = []
+
+    // Semantic word -> emoji/symbol suggestions ("笑" -> ["😂", "😄"], "百分比" -> ["%"])
+    private var emojiCSVMap: [String: String] = [:]
 
     private let loadLock = NSLock()
     private let phraseLock = NSLock()
     private var isCoreLoaded = false
-    private var isPhrasesLoaded = false
 
     private init() {
         loadIfNeeded()
@@ -55,14 +58,14 @@ public final class LexiconStore {
         guard shouldLoadCore else { return }
 
         let bundle = Bundle(for: LexiconStore.self)
-        // Fast synchronous core (< 12ms)
         loadZhSingle(bundle: bundle)
-        loadCompactBigrams(resourceName: "zh_bigrams", bundle: bundle, into: &zhBigramsCSV)
-        loadCompactBigrams(resourceName: "en_bigrams", bundle: bundle, into: &enBigramsCSV)
+        loadCompactMap(resourceName: "zh_bigrams", bundle: bundle, into: &zhBigramsCSV)
+        loadCompactMap(resourceName: "en_bigrams", bundle: bundle, into: &enBigramsCSV)
+        loadCompactMap(resourceName: "zh_emoji", bundle: bundle, into: &emojiCSVMap)
+        loadHotEnglish(bundle: bundle)
         loadEnWords(bundle: bundle)
         sortedSyllables = validSyllables.sorted()
 
-        // Load 36k Chinese phrases asynchronously on high-priority queue (~30ms) so keyboard appears with 0ms lag
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             self?.loadZhWordsAsync(bundle: bundle)
         }
@@ -103,13 +106,37 @@ public final class LexiconStore {
         }
     }
 
+    public func emojiSuggestions(for token: String) -> [String] {
+        guard let csv = emojiCSVMap[token] ?? emojiCSVMap[token.lowercased()] else { return [] }
+        return csv.split(separator: ",").map { String($0) }
+    }
+
+    public func hotEnglishExact(for key: String) -> String? {
+        hotEnglishMap[key.lowercased()]
+    }
+
+    public func hotEnglishPrefixMatches(prefix: String, limit: Int = 3) -> [String] {
+        let lower = prefix.lowercased()
+        guard lower.count >= 2 else { return [] }
+        var result: [String] = []
+        if let exact = hotEnglishMap[lower] {
+            result.append(exact)
+        }
+        for key in hotEnglishKeysSorted where key.hasPrefix(lower) && key != lower {
+            if let display = hotEnglishMap[key] {
+                result.append(display)
+                if result.count >= limit { break }
+            }
+        }
+        return result
+    }
+
     public func syllablesWithPrefix(_ prefix: String, limit: Int = 6) -> [String] {
         guard !prefix.isEmpty else { return [] }
         var result: [String] = []
         if validSyllables.contains(prefix) {
             result.append(prefix)
         }
-        // Binary search lower bound in sortedSyllables
         var lo = 0
         var hi = sortedSyllables.count
         while lo < hi {
@@ -130,7 +157,6 @@ public final class LexiconStore {
         return result
     }
 
-    /// O(log N) binary-search prefix lookup over 10,000+ English words.
     public func englishCompletions(prefix: String, limit: Int = 12) -> [(word: String, frequency: Int)] {
         let lower = prefix.lowercased()
         guard !lower.isEmpty, !enSortedWords.isEmpty else { return [] }
@@ -148,8 +174,7 @@ public final class LexiconStore {
 
         var collected: [(word: String, frequency: Int)] = []
         var idx = lo
-        let scanCap = 140
-        while idx < enSortedWords.count && collected.count < scanCap {
+        while idx < enSortedWords.count && collected.count < 140 {
             let w = enSortedWords[idx]
             if !w.hasPrefix(lower) { break }
             let freq = enFrequencyMap[w] ?? 100
@@ -163,10 +188,7 @@ public final class LexiconStore {
             if lhs.frequency != rhs.frequency { return lhs.frequency > rhs.frequency }
             return lhs.word.count < rhs.word.count
         }
-        if collected.count > limit {
-            return Array(collected.prefix(limit))
-        }
-        return collected
+        return collected.count > limit ? Array(collected.prefix(limit)) : collected
     }
 
     public func englishWordFrequency(_ word: String) -> Int? {
@@ -211,7 +233,6 @@ public final class LexiconStore {
             csvMap[py] = wordsCSV
             freqMap[py] = freq
 
-            // Index initials for the top 7,000 highest-frequency phrases for instant 简拼 (e.g. jt -> 今天)
             if lineIdx < 7000 {
                 var initials = ""
                 var sylCount = 0
@@ -219,13 +240,12 @@ public final class LexiconStore {
                     if let first = syl.first { initials.append(first) }
                     sylCount += 1
                 }
-                if sylCount >= 2 && sylCount <= 4 {
-                    if let firstWord = wordsCSV.split(separator: ",", maxSplits: 1).first {
-                        var arr = initMap[initials] ?? []
-                        if arr.count < 8 {
-                            arr.append(LexiconWordEntry(word: String(firstWord), pinyin: py, frequency: freq))
-                            initMap[initials] = arr
-                        }
+                if sylCount >= 2 && sylCount <= 4,
+                   let firstWord = wordsCSV.split(separator: ",", maxSplits: 1).first {
+                    var arr = initMap[initials] ?? []
+                    if arr.count < 8 {
+                        arr.append(LexiconWordEntry(word: String(firstWord), pinyin: py, frequency: freq))
+                        initMap[initials] = arr
                     }
                 }
             }
@@ -236,32 +256,46 @@ public final class LexiconStore {
         wordsCSVByPinyin = csvMap
         wordsFreqByPinyin = freqMap
         initialsIndex = initMap
-        isPhrasesLoaded = true
         phraseLock.unlock()
     }
 
     private func loadEnWords(bundle: Bundle) {
         guard let content = readResource("en_words", ext: "tsv", bundle: bundle) else { return }
         var freqMap: [String: Int] = [:]
-        freqMap.reserveCapacity(10500)
+        freqMap.reserveCapacity(10800)
         var words: [String] = []
-        words.reserveCapacity(10500)
+        words.reserveCapacity(10800)
 
         for line in content.split(whereSeparator: \.isNewline) {
             let parts = line.split(separator: "\t")
             guard parts.count >= 2, let freq = Int(parts[1]) else { continue }
             let w = String(parts[0]).lowercased()
-            if freqMap[w] == nil {
-                words.append(w)
-            }
+            if freqMap[w] == nil { words.append(w) }
             freqMap[w] = max(freqMap[w] ?? 0, freq)
+        }
+        // Ensure all hot tech terms are also searchable in English mode
+        for key in hotEnglishKeysSorted {
+            if freqMap[key] == nil { words.append(key) }
+            freqMap[key] = max(freqMap[key] ?? 0, 19500)
         }
         words.sort()
         enSortedWords = words
         enFrequencyMap = freqMap
     }
 
-    private func loadCompactBigrams(resourceName: String, bundle: Bundle, into target: inout [String: String]) {
+    private func loadHotEnglish(bundle: Bundle) {
+        guard let content = readResource("hot_en", ext: "tsv", bundle: bundle) else { return }
+        var map: [String: String] = [:]
+        for line in content.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            map[String(parts[0]).lowercased()] = String(parts[1])
+        }
+        hotEnglishMap = map
+        hotEnglishKeysSorted = map.keys.sorted()
+    }
+
+    private func loadCompactMap(resourceName: String, bundle: Bundle, into target: inout [String: String]) {
         guard let content = readResource(resourceName, ext: "tsv", bundle: bundle) else { return }
         var map: [String: String] = [:]
         for line in content.split(whereSeparator: \.isNewline) {

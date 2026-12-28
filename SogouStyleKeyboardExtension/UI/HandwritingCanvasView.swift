@@ -175,21 +175,24 @@ public final class HandwritingCanvasView: UIView {
             drawGuideGrid(in: ctx, rect: rect)
         }
 
-        // Draw ink strokes with smooth quadratic Bezier smoothing and subtle glow
+        // Draw crisp high-contrast ink strokes (bold haloed stroke in overlay mode, crisp white in panel)
         ctx.saveGState()
-        let inkColor = isTransparentOverlayMode
-            ? UIColor(red: 0.45, green: 0.85, blue: 1.0, alpha: 0.95)
-            : UIColor(white: 0.97, alpha: 0.96)
-        ctx.setStrokeColor(inkColor.cgColor)
-        ctx.setFillColor(inkColor.cgColor)
-        ctx.setLineWidth(isTransparentOverlayMode ? 5.0 : 5.5)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
-        ctx.setShadow(
-            offset: .zero,
-            blur: isTransparentOverlayMode ? 6.0 : 3.0,
-            color: UIColor(red: 0.25, green: 0.72, blue: 1.0, alpha: 0.55).cgColor
-        )
+
+        if isTransparentOverlayMode {
+            // Subtle dark outer halo so strokes pop cleanly over the 26 keys
+            ctx.setStrokeColor(UIColor.black.withAlphaComponent(0.65).cgColor)
+            ctx.setFillColor(UIColor.black.withAlphaComponent(0.65).cgColor)
+            ctx.setLineWidth(8.5)
+            for stroke in strokes { drawSmoothStroke(stroke, in: ctx) }
+            if didCaptureAsInk && !activeStroke.isEmpty { drawSmoothStroke(activeStroke, in: ctx) }
+        }
+
+        let inkColor = UIColor(white: 0.98, alpha: 0.96)
+        ctx.setStrokeColor(inkColor.cgColor)
+        ctx.setFillColor(inkColor.cgColor)
+        ctx.setLineWidth(isTransparentOverlayMode ? 5.2 : 5.5)
 
         for stroke in strokes {
             drawSmoothStroke(stroke, in: ctx)

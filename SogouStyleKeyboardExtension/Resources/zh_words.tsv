@@ -86,12 +86,15 @@ mian bao	面包	593637
 chan ye	产业	581292
 yi yuan	医院,意愿,亿元,一员,一元,遗愿,议员	580436
 jian cha	检查,监察,检察	580138
+shen me	什么	580000
 biao zhu	标注	577717
 yong che	用车	574181
+mei you	没有	560000
+zen me	怎么	560000
 zhang cheng	章程,长成	552307
 que xian	缺陷	551600
-shen me	什么	550000
 wo men	我们	550000
+ke yi	可以,刻意,可疑	550000
 zhi xing	执行,直行	549104
 xiong mao	熊猫	547034
 jie zhi	戒指,截止,截至,节制,介质	544845
@@ -99,9 +102,6 @@ hang ye	行业	535867
 mo ren	默认	529996
 hong guan tiao kong	宏观调控	528763
 xue xiao	学校	523819
-ke yi	可以,刻意,可疑	520000
-mei you	没有	520000
-zen me	怎么	520000
 xu qiu	需求	519652
 ni a	你啊	517550
 tiao zheng	调整	513431
@@ -661,7 +661,7 @@ pi zhun	批准	500746
 ping jia	评价,平价	500746
 qu yu	区域,趋于	500746
 cuo shi	措施	500742
-da xiao	大小,大笑,打消	500742
+da xiao	大笑,大小,打消	500742
 li yi	利益,礼仪,离异,立意	500742
 tui jin	推进	500742
 kao lv	考虑	500740
@@ -2308,6 +2308,8 @@ shao nian	少年	460620
 rong liang	容量	460465
 ju zhang	局长	460395
 sheng yi	生意	460115
+zen me yang	怎么样	460000
+chang an	长按,长安,常按	460000
 cun chu	存储	459730
 qi fen	气氛,气愤,七分	459525
 ju da	巨大	459450
@@ -2398,6 +2400,9 @@ dan du	单独	440965
 hen gao	很高	440720
 jin jin	仅仅,紧紧	440170
 liang ci	两次	440150
+kai xin	开心	440000
+lian xiang	联想	440000
+ni xiang	你想	440000
 dai dong	带动	439930
 shan xi	山西,陕西	439850
 suo shuo	所说	439310
@@ -2502,6 +2507,13 @@ lan se	蓝色	420930
 shuang shou	双手	420345
 tui xing	推行	420015
 ha ha ha	哈哈哈	420000
+shou xie	手写	420000
+quan pin	全拼	420000
+shuang pin	双拼	420000
+jiu cuo	纠错	420000
+hou xuan	候选	420000
+shou gan	手感	420000
+bai fen bi	百分比	420000
 quan nian	全年	419860
 fa biao ping lun	发表评论	419595
 gao kao	高考	419405
@@ -2540,7 +2552,6 @@ gao dang	高档	414790
 sheng zhang	生长	413820
 yin fa	引发,印发	413670
 da pei	搭配	413620
-kai xin	开心	413460
 chuan shu	传输	413290
 yi wang	以往,遗忘	412625
 wei xie	威胁	412375
@@ -2633,7 +2644,16 @@ han shu	函数,汉书	400000
 hua zhuang pin	化妆品	400000
 shui jiao	睡觉	400000
 zen me le	怎么了	400000
-lian xiang	联想	399825
+gan ga	尴尬	400000
+ka pian	卡片	400000
+nan guo	难过,南国	400000
+wu yu	无语,物语	400000
+pei se	配色	400000
+bai fen hao	百分号	400000
+biao dian	标点	400000
+lian xiang ci	联想词	400000
+hou xuan lan	候选栏	400000
+xiao si	笑死	400000
 gai wei	改为	399395
 zong liang	总量	399390
 xing zheng ji guan	行政机关	398770
@@ -2668,7 +2688,6 @@ zhong yi	中医,中以,中意	394515
 ni shuo	你说	394450
 lu shang	路上	394415
 cheng jie	承接,惩戒	394408
-zen me yang	怎么样	394185
 xing tai	形态	394130
 huo dong zhong	活动中	393670
 wen zhou	温州	393635
@@ -2765,6 +2784,8 @@ shang ban	上班	380000
 shu ru fa	输入法	380000
 wan an	晚安	380000
 xia ban	下班	380000
+xiao he	小鹤,小河	380000
+qing kuai	轻快	380000
 tu an	图案	379675
 san zhong	三种,三中	379580
 sui bian	随便	379325
@@ -2943,6 +2964,10 @@ kuai di	快递	360000
 tao bao	淘宝	360000
 wai mai	外卖	360000
 zao an	早安	360000
+quan hui	全灰,全会	360000
+lin jian	邻键,临建	360000
+die xie	叠写	360000
+gou tou	狗头	360000
 si shi	四是,四十,四时,似是	359960
 fu chi	扶持	359885
 gao su wo	告诉我	359875
@@ -3043,7 +3068,6 @@ chuan zhuo	穿着	350115
 di yi zhang	第一章,第一张	350100
 nai cha	奶茶	350000
 peng you quan	朋友圈	350000
-shou xie	手写	350000
 sou gou	搜狗	350000
 zhi fu bao	支付宝	350000
 zi ding yi	自定义	350000
@@ -3102,7 +3126,6 @@ dou mei	都没	344395
 chang gui	常规	344145
 bo wu guan	博物馆	344050
 chao yue	超越	343940
-ni xiang	你想	343875
 chu ji	初级,触及,出击	343840
 gong fu	功夫,工夫	343745
 zui hou fa biao	最后发表	343715
@@ -3342,8 +3365,6 @@ lu yin	录音	320235
 ou er	偶尔	320130
 gao hao	搞好	320070
 ci ku	词库	320000
-quan pin	全拼	320000
-shuang pin	双拼	320000
 xiao hong shu	小红书	320000
 zuo wei yi ge	作为一个	319905
 cha bie	差别	319835
@@ -3584,7 +3605,6 @@ zhu bian	主编	300255
 san ren	三人	300100
 zhu li	助理,主力,助力	300095
 de zhi	得知,得之	300040
-jiu cuo	纠错	300000
 yue zhi	越职,月至	299999
 jiao zuo	叫作	299785
 jiang zuo	讲座	299695
@@ -3788,7 +3808,6 @@ xing guang	星光	283843
 huang se	黄色	283775
 bian li	便利	283660
 zai wo guo	在我国	283560
-hou xuan	候选	283555
 jiang jie	讲解,降解	283440
 mu ma	木马	283425
 ren shi dao	认识到	283340
@@ -4338,7 +4357,6 @@ xin ku	辛苦	245765
 zhu ce ma	注册码	245765
 kou qi	口气	245740
 nian jian	年间,年检,年鉴	245670
-gan ga	尴尬	245660
 nong min fang	农民房	245610
 xing fu de	幸福的	245560
 man tou	馒头	245498
@@ -5004,7 +5022,6 @@ guan huai	关怀	212560
 chong shi	充实,重试	212535
 zhao shou	招收,招手	212500
 lao nian	老年	212495
-chang an	长安	212425
 da pi	大批	212410
 chuan ran bing	传染病	212375
 liu ge	六个	212330
@@ -6545,7 +6562,6 @@ wai ke	外壳,外科	159710
 ci wen	此文	159680
 ke neng you	可能有	159665
 jiao chang	较长	159625
-ka pian	卡片	159625
 yang hu	养护	159605
 jing cai de	精彩的	159515
 ning ju	凝聚	159445
@@ -8915,7 +8931,6 @@ wo men zhi dao	我们知道	112835
 wei qu	委屈,未取	112830
 yi zhi mei you	一直没有	112825
 chong xi	冲洗	112820
-nan guo	难过,南国	112790
 zhong lai	中来	112785
 bu qing	不清	112775
 zhi ting	只听	112760
@@ -9399,7 +9414,6 @@ hu jiao	呼叫	105990
 xian ran shi	显然是	105970
 jia da le	加大了	105965
 qi fu	欺负,起伏,其父	105960
-shou gan	手感	105960
 geng he kuang	更何况	105955
 hai bi xu	还必须	105950
 fa da de	发达的	105945
@@ -12020,7 +12034,6 @@ ni ne	你呢	82310
 da duo shu ren	大多数人	82305
 re mai	热卖	82295
 xiang zhong guo	向中国	82295
-bai fen bi	百分比	82290
 deng le	等了,瞪了	82290
 ye zhu wei yuan hui	业主委员会	82273
 yi ru ji wang	一如既往	82265
@@ -13174,7 +13187,6 @@ dai ding	待定	74290
 shen ling	申领,神灵	74290
 wu bai	五百	74290
 jiu neng gou	就能够	74275
-quan hui	全会	74260
 dou ren wei	都认为	74245
 luo xuan	螺旋	74235
 chao piao	钞票	74230
@@ -13687,7 +13699,6 @@ ben ben	本本,笨笨	71100
 ren cai dui wu	人才队伍	71100
 liu ji	六级	71095
 she zu	涉足	71095
-wu yu	无语,物语	71095
 wei rao zhe	围绕着	71085
 di zhu	地主	71080
 dou jue de	都觉得	71075
@@ -22325,7 +22336,6 @@ shen si	深思	40480
 wu ni	污泥	40480
 pao chu yi chang	抛出异常	40479
 tian ming	天命,天明	40475
-xiao he	小河	40475
 cheng tian	成天	40470
 huang mang	慌忙	40470
 qi tao	乞讨	40470
@@ -25725,7 +25735,6 @@ ruo fa xian	若发现	34230
 gai fa	该法	34225
 hua xue gong ye	化学工业	34225
 pan huo	盘活	34225
-pei se	配色	34225
 wu ge fang mian	五个方面	34225
 yu fang wei zhu	预防为主	34225
 zhong guo shi you	中国石油	34225

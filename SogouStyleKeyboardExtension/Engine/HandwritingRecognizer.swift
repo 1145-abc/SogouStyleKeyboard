@@ -3,8 +3,8 @@ import UIKit
 import Vision
 
 /// 100% offline on-device handwriting recognizer powered by Apple Vision (`VNRecognizeTextRequest`).
-/// Renders normalized high-contrast strokes into a compact 256x256 bitmap inside an autoreleasepool
-/// to stay comfortably within the iOS Keyboard Extension memory budget.
+/// Renders strokes onto a properly padded wide white page (440x220) so Vision's text-line detector
+/// reliably locks onto single handwritten Chinese characters as well as multi-character words.
 public final class HandwritingRecognizer {
     private let queue = DispatchQueue(label: "com.custom.SogouStyleKB.handwriting", qos: .userInitiated)
     private let stateLock = NSLock()
@@ -37,10 +37,14 @@ public final class HandwritingRecognizer {
         queue.async { [weak self] in
             guard let self = self else { return }
             let results: [Candidate] = autoreleasepool {
-                guard let cgImage = self.renderNormalizedImage(from: nonEmptyStrokes) else {
+                guard let cgImage = self.renderNormalizedPageImage(from: nonEmptyStrokes) else {
                     return []
                 }
-                return self.performVisionRecognition(on: cgImage, highAccuracy: highAccuracy)
+                var list = self.runVisionPass(on: cgImage, highAccuracy: highAccuracy, languageCorrection: false)
+                if list.isEmpty {
+                    list = self.runVisionPass(on: cgImage, highAccuracy: true, languageCorrection: true)
+                }
+                return list
             }
 
             self.stateLock.lock()
@@ -54,7 +58,9 @@ public final class HandwritingRecognizer {
         }
     }
 
-    private func renderNormalizedImage(from strokes: [[CGPoint]]) -> CGImage? {
+    /// Renders strokes inside a realistic padded page (440x220) with ~40% glyph height so
+    /// Apple Vision's text line detector reliably detects single Chinese glyphs!
+    private func renderNormalizedPageImage(from strokes: [[CGPoint]]) -> CGImage? {
         var minX = CGFloat.greatestFiniteMagnitude
         var minY = CGFloat.greatestFiniteMagnitude
         var maxX = -CGFloat.greatestFiniteMagnitude
@@ -69,46 +75,43 @@ public final class HandwritingRecognizer {
             }
         }
 
-        let rawW = max(maxX - minX, 12)
-        let rawH = max(maxY - minY, 12)
+        let rawW = max(maxX - minX, 16)
+        let rawH = max(maxY - minY, 16)
         let aspect = rawW / rawH
 
-        // Wide multi-character handwriting gets a wider canvas; single character gets 256x256 square
-        let canvasH: CGFloat = 256
-        let canvasW: CGFloat = aspect > 1.45 ? min(512, ceil(canvasH * aspect)) : 256
-        let margin: CGFloat = 34
-
-        let drawW = canvasW - margin * 2
-        let drawH = canvasH - margin * 2
-        let scale = min(drawW / rawW, drawH / rawH)
+        let pageH: CGFloat = 220
+        let pageW: CGFloat = aspect > 1.8 ? min(640, ceil(pageH * aspect * 1.4)) : 440
+        let targetGlyphH: CGFloat = 104
+        let maxGlyphW: CGFloat = pageW - 140
+        let scale = min(maxGlyphW / rawW, targetGlyphH / rawH)
 
         let scaledW = rawW * scale
         let scaledH = rawH * scale
-        let offsetX = (canvasW - scaledW) * 0.5 - minX * scale
-        let offsetY = (canvasH - scaledH) * 0.5 - minY * scale
+        let offsetX = (pageW - scaledW) * 0.5 - minX * scale
+        let offsetY = (pageH - scaledH) * 0.5 - minY * scale
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
         format.opaque = true
 
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: canvasW, height: canvasH), format: format)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: pageW, height: pageH), format: format)
         let image = renderer.image { ctx in
             let cg = ctx.cgContext
             cg.setFillColor(UIColor.white.cgColor)
-            cg.fill(CGRect(x: 0, y: 0, width: canvasW, height: canvasH))
+            cg.fill(CGRect(x: 0, y: 0, width: pageW, height: pageH))
 
             cg.setStrokeColor(UIColor.black.cgColor)
             cg.setFillColor(UIColor.black.cgColor)
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
-            let strokeWidth: CGFloat = aspect > 1.6 ? 7.0 : 9.0
-            cg.setLineWidth(strokeWidth)
+            let lineW: CGFloat = 5.5
+            cg.setLineWidth(lineW)
 
             for stroke in strokes {
                 if stroke.count == 1, let p = stroke.first {
                     let tx = p.x * scale + offsetX
                     let ty = p.y * scale + offsetY
-                    cg.fillEllipse(in: CGRect(x: tx - strokeWidth * 0.5, y: ty - strokeWidth * 0.5, width: strokeWidth, height: strokeWidth))
+                    cg.fillEllipse(in: CGRect(x: tx - lineW * 0.5, y: ty - lineW * 0.5, width: lineW, height: lineW))
                     continue
                 }
                 cg.beginPath()
@@ -127,12 +130,11 @@ public final class HandwritingRecognizer {
         return image.cgImage
     }
 
-    private func performVisionRecognition(on cgImage: CGImage, highAccuracy: Bool) -> [Candidate] {
+    private func runVisionPass(on cgImage: CGImage, highAccuracy: Bool, languageCorrection: Bool) -> [Candidate] {
         var recognizedStrings: [(text: String, confidence: Float)] = []
 
         let request = VNRecognizeTextRequest { req, _ in
             guard let observations = req.results as? [VNRecognizedTextObservation] else { return }
-
             if observations.count == 1, let firstObs = observations.first {
                 for top in firstObs.topCandidates(10) {
                     let cleaned = top.string.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -141,7 +143,6 @@ public final class HandwritingRecognizer {
                     }
                 }
             } else if observations.count > 1 {
-                // Sort left-to-right for multi-character writing
                 let ordered = observations.sorted { $0.boundingBox.minX < $1.boundingBox.minX }
                 let joined = ordered.compactMap { $0.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines) }.joined()
                 if !joined.isEmpty {
@@ -158,9 +159,13 @@ public final class HandwritingRecognizer {
             }
         }
 
+        if #available(iOS 16.0, *) {
+            request.revision = VNRecognizeTextRequestRevision3
+        }
         request.recognitionLevel = highAccuracy ? .accurate : .fast
         request.recognitionLanguages = ["zh-Hans", "en-US"]
-        request.usesLanguageCorrection = false
+        request.usesLanguageCorrection = languageCorrection
+        request.minimumTextHeight = 0.08
 
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try? handler.perform([request])

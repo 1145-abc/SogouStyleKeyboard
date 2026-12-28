@@ -125,12 +125,13 @@ public final class KeyboardViewController: UIInputViewController {
         CustomConfigStore.shared.reloadFromDisk()
         let cfg = CustomConfigStore.shared.config
         qwertyView.applyCustomConfig(cfg)
-        darkTintView.backgroundColor = UIColor(
-            red: 0.08,
-            green: 0.09,
-            blue: 0.11,
-            alpha: CGFloat(max(0.08, min(0.75, cfg.glassDarkness)))
-        )
+        qwertyView.refreshThemeColors()
+        numpadView.refreshThemeColors()
+        symbolView.refreshThemeColors()
+        handwritingView.refreshThemeColors()
+        candidateBar.applyThemeAndTypography()
+        darkTintView.backgroundColor = KeyboardTheme.backgroundOverlay
+
         let targetHeight = KeyboardTheme.candidateBarHeight + cfg.heightPreset.rowsHeight
         if heightConstraint?.constant != targetHeight {
             heightConstraint?.constant = targetHeight
@@ -413,7 +414,27 @@ public final class KeyboardViewController: UIInputViewController {
         case .cycleScheme:
             let next = KeyboardSettings.shared.cyclePinyinScheme()
             drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
-            flashToast("已切换方案：\(next.displayName)")
+            flashToast("拼音方案：\(next.displayName)")
+
+        case .cycleColorTheme:
+            let all = KeyboardColorScheme.allCases
+            let cur = CustomConfigStore.shared.config.colorScheme
+            let next = all[((all.firstIndex(of: cur) ?? 0) + 1) % all.count]
+            CustomConfigStore.shared.update { $0.colorScheme = next }
+            reloadCustomization()
+            flashToast("配色已切换：\(next.displayName)")
+
+        case .cycleCandidateFontSize:
+            let sizes: [CGFloat] = [16.0, 19.0, 21.0, 23.0]
+            let cur = CustomConfigStore.shared.config.candidateFontSize
+            let nextIdx = (sizes.firstIndex(where: { abs($0 - cur) < 0.8 }) ?? 1) + 1
+            let next = sizes[nextIdx % sizes.count]
+            CustomConfigStore.shared.update { $0.candidateFontSize = next }
+            reloadCustomization()
+            flashToast("候选字体：\(Int(next)) pt")
+
+        case .presetPhrases:
+            drawerView.showPresetPhrasesList()
 
         case .handwritingPanel:
             setDrawerOpen(false)
@@ -429,9 +450,6 @@ public final class KeyboardViewController: UIInputViewController {
             if panelMode != .qwerty { applyPanelMode(.qwerty) }
             toggleOverlayHandwriting()
 
-        case .presetPhrases:
-            drawerView.showPresetPhrasesList()
-
         case .fuzzyPinyin:
             let next = !KeyboardSettings.shared.fuzzyPinyinEnabled
             KeyboardSettings.shared.fuzzyPinyinEnabled = next
@@ -445,20 +463,6 @@ public final class KeyboardViewController: UIInputViewController {
             CustomConfigStore.shared.update { $0.backspaceSwipeMode = next }
             drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
             flashToast("退格左滑：\(next.displayName)")
-
-        case .swipeDownToggle:
-            let next = !CustomConfigStore.shared.config.enableSwipeDown
-            CustomConfigStore.shared.update { $0.enableSwipeDown = next }
-            reloadCustomization()
-            flashToast(next ? "已开启仓风下划手势" : "已关闭下划手势")
-
-        case .heightPreset:
-            let all = KeyboardHeightPreset.allCases
-            let cur = CustomConfigStore.shared.config.heightPreset
-            let next = all[((all.firstIndex(of: cur) ?? 0) + 1) % all.count]
-            CustomConfigStore.shared.update { $0.heightPreset = next }
-            reloadCustomization()
-            flashToast("键盘高度：\(next.displayName)")
         }
     }
 

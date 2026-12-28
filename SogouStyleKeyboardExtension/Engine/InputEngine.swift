@@ -7,8 +7,12 @@ public struct EngineSnapshot {
     public let isShowingPredictions: Bool
 }
 
-/// Unified Chinese (Full Pinyin / Shuangpin + 36k lexicon + typo correction + auto-compounding learning)
-/// and English (10k lexicon + UITextChecker + typo correction + bigram prediction) engine.
+/// Unified Chinese + English input engine featuring:
+/// - Top-K ambiguous pinyin segmentation (`changan -> 长按/长安`, `fangan -> 方案/反感`, `xian -> 先/西安`)
+/// - Smart CN/EN priority (`ge -> 个`, `an -> 按`, while `chatgpt -> ChatGPT`, `gemini -> Gemini`, `token -> token` rank #1!)
+/// - Real QWERTY neighbor, transposition & missing-letter typo correction (`woxiag -> 我想`, `nihoa -> 你好`, never mutating valid 1-syllable `xiao`)
+/// - Semantic Emoji & Symbol injection (`笑 -> 😂😄`, `百分比 -> %`)
+/// - Real-time auto-compounding & bigram self-learning
 public final class InputEngine {
     private let lexicon: LexiconStore
     private let segmenter: PinyinSegmenter
@@ -22,13 +26,10 @@ public final class InputEngine {
     public private(set) var currentCandidates: [Candidate] = []
     public private(set) var isShowingPredictions: Bool = false
 
-    // Tracks multi-step partial commits within one composing session to auto-learn new user words (自造词)
     private var partialWordBuffer: String = ""
     private var partialPinyinBuffer: [String] = []
 
-    public var isComposing: Bool {
-        !composingText.isEmpty
-    }
+    public var isComposing: Bool { !composingText.isEmpty }
 
     public init(
         lexicon: LexiconStore = .shared,
@@ -88,14 +89,12 @@ public final class InputEngine {
         return refreshPredictions(documentContextBefore: documentContextBefore)
     }
 
-    /// Commits a candidate, records unigram/bigram habits AND auto-learns new multi-char Chinese compounds (自造词).
     public func commitCandidate(
         _ candidate: Candidate,
         documentContextBefore: String?
     ) -> (textToInsert: String, snapshot: EngineSnapshot) {
         let previous = lastCommittedToken ?? extractPreviousToken(from: documentContextBefore, isEnglish: languageMode == .english)
 
-        // Capture pinyin syllables for this committed piece
         let consumedSyllables: [String]
         if languageMode == .chinese && candidate.consumedLength > 0 {
             let prefixRaw = String(composingText.prefix(candidate.consumedLength))
@@ -105,22 +104,18 @@ public final class InputEngine {
             consumedSyllables = []
         }
         let consumedPinyinKey = consumedSyllables.isEmpty ? nil : consumedSyllables.joined(separator: " ")
-
         let wasPartialConsume = (candidate.consumedLength > 0 && candidate.consumedLength < composingText.count)
 
-        // Update composing buffer
         if candidate.consumedLength > 0 && candidate.consumedLength <= composingText.count {
             composingText.removeFirst(candidate.consumedLength)
-            while composingText.hasPrefix("'") {
-                composingText.removeFirst()
-            }
+            while composingText.hasPrefix("'") { composingText.removeFirst() }
         } else if candidate.source != .prediction && candidate.source != .punctuation {
             composingText = ""
         }
 
         let isEnglishToken = (languageMode == .english) || candidate.source == .englishWord
 
-        // Auto-compound learning (自造词): if user builds a multi-char word across partial picks, learn the full phrase!
+        // Auto-compound learning (自造词)
         if !isEnglishToken && !consumedSyllables.isEmpty {
             if wasPartialConsume {
                 partialWordBuffer.append(candidate.text)
@@ -129,12 +124,7 @@ public final class InputEngine {
                 let fullCompound = partialWordBuffer + candidate.text
                 let fullPy = (partialPinyinBuffer + consumedSyllables).joined(separator: " ")
                 if fullCompound.count >= 2 && fullCompound.count <= 6 {
-                    habitStore.recordCommit(
-                        token: fullCompound,
-                        previousToken: previous,
-                        pinyinKey: fullPy,
-                        isEnglish: false
-                    )
+                    habitStore.recordCommit(token: fullCompound, previousToken: previous, pinyinKey: fullPy, isEnglish: false)
                 }
                 resetPartialCompound()
             }
@@ -142,7 +132,6 @@ public final class InputEngine {
             resetPartialCompound()
         }
 
-        // Record unigram & bigram learning
         habitStore.recordCommit(
             token: candidate.text,
             previousToken: previous,
@@ -152,9 +141,7 @@ public final class InputEngine {
         lastCommittedToken = candidate.text
 
         var textOut = candidate.text
-        if candidate.appendsTrailingSpace {
-            textOut += " "
-        }
+        if candidate.appendsTrailingSpace { textOut += " " }
 
         let updatedDocContext = (documentContextBefore ?? "") + textOut
         let nextSnapshot: EngineSnapshot
@@ -202,11 +189,7 @@ public final class InputEngine {
         )
         currentCandidates = predictions
         isShowingPredictions = true
-        return EngineSnapshot(
-            composingDisplay: "",
-            candidates: predictions,
-            isShowingPredictions: true
-        )
+        return EngineSnapshot(composingDisplay: "", candidates: predictions, isShowingPredictions: true)
     }
 
     public func currentSnapshot() -> EngineSnapshot {
@@ -216,11 +199,7 @@ public final class InputEngine {
         } else {
             display = composingText
         }
-        return EngineSnapshot(
-            composingDisplay: display,
-            candidates: currentCandidates,
-            isShowingPredictions: isShowingPredictions
-        )
+        return EngineSnapshot(composingDisplay: display, candidates: currentCandidates, isShowingPredictions: isShowingPredictions)
     }
 
     private func resetPartialCompound() {
@@ -231,11 +210,7 @@ public final class InputEngine {
     // MARK: - Candidate Generation
 
     private func recomputeCandidates() -> EngineSnapshot {
-        if languageMode == .english {
-            return computeEnglishCandidates()
-        } else {
-            return computeChineseCandidates()
-        }
+        return (languageMode == .english) ? computeEnglishCandidates() : computeChineseCandidates()
     }
 
     private func computeEnglishCandidates() -> EngineSnapshot {
@@ -243,127 +218,130 @@ public final class InputEngine {
         let lower = raw.lowercased()
         let rawLen = raw.count
 
-        var scored: [String: Double] = [:]
+        var scored: [String: (display: String, score: Double)] = [:]
 
-        // 1. Personal English words
+        // Hot tech/AI properly-cased terms ("ChatGPT", "Gemini", "token", "iPhone")
+        for hot in lexicon.hotEnglishPrefixMatches(prefix: lower, limit: 4) {
+            let isExact = hot.lowercased() == lower
+            scored[hot.lowercased()] = (hot, isExact ? 36000.0 : 21000.0)
+        }
+
+        // Personal English words
         for item in habitStore.customEnglishMatches(prefix: lower, limit: 8) {
-            scored[item.word] = max(scored[item.word] ?? 0, 26000.0 + item.score)
+            let disp = lexicon.hotEnglishExact(for: item.word) ?? applyCasing(of: raw, to: item.word)
+            let s = 26000.0 + item.score
+            if (scored[item.word]?.score ?? 0) < s { scored[item.word] = (disp, s) }
         }
 
-        // 2. Built-in 10,000+ English frequency dictionary (O(log N) binary search)
+        // 10k English dictionary
         for item in lexicon.englishCompletions(prefix: lower, limit: 14) {
+            let disp = lexicon.hotEnglishExact(for: item.word) ?? applyCasing(of: raw, to: item.word)
             let userBoost = habitStore.unigramBoost(for: item.word)
-            let exactBonus = (item.word == lower) ? 4500.0 : 0.0
-            let score = Double(item.frequency) + userBoost + exactBonus
-            scored[item.word] = max(scored[item.word] ?? 0, score)
+            let exactBonus = (item.word == lower) ? 5000.0 : 0.0
+            let s = Double(item.frequency) + userBoost + exactBonus
+            if (scored[item.word]?.score ?? 0) < s { scored[item.word] = (disp, s) }
         }
 
-        // 3. Built-in fast English Typo Corrector (transpositions / neighbor swaps / double letters)
+        // Typo correction (neighbor keys, transpositions, double letters)
         if scored.count < 5 {
             for fixed in TypoCorrector.suggestEnglishCorrections(for: lower, lexicon: lexicon, limit: 5) {
-                let score = fixed.score + habitStore.unigramBoost(for: fixed.word)
-                scored[fixed.word] = max(scored[fixed.word] ?? 0, score)
+                let k = fixed.word.lowercased()
+                let disp = lexicon.hotEnglishExact(for: k) ?? applyCasing(of: raw, to: fixed.word)
+                let s = fixed.score + habitStore.unigramBoost(for: k)
+                if (scored[k]?.score ?? 0) < s { scored[k] = (disp, s) }
             }
         }
 
-        // 4. System UITextChecker completion & spelling supplement
+        // System UITextChecker supplement
         if lower.count >= 2 && scored.count < 8 {
             let range = NSRange(location: 0, length: (lower as NSString).length)
             if let completions = textChecker.completions(forPartialWordRange: range, in: lower, language: "en_US") {
                 for (idx, word) in completions.prefix(8).enumerated() {
                     let w = word.lowercased()
                     if scored[w] == nil {
-                        scored[w] = Double(9500 - idx * 300)
-                    }
-                }
-            }
-            if scored.count < 4, let guesses = textChecker.guesses(forWordRange: range, in: lower, language: "en_US") {
-                for (idx, guess) in guesses.prefix(4).enumerated() {
-                    let g = guess.lowercased()
-                    if scored[g] == nil {
-                        scored[g] = Double(8200 - idx * 300)
+                        scored[w] = (applyCasing(of: raw, to: word), Double(9500 - idx * 300))
                     }
                 }
             }
         }
 
-        // 5. Context bigram boost from previous English word
+        // Context bigram boost
         if let prev = lastCommittedToken?.lowercased() {
             for bg in habitStore.predictedNextTokens(after: prev, isEnglish: true) where bg.next.hasPrefix(lower) {
-                scored[bg.next] = (scored[bg.next] ?? 10000) + bg.score * 1.5
+                if let cur = scored[bg.next] {
+                    scored[bg.next] = (cur.display, cur.score + bg.score * 1.5)
+                }
             }
             for bg in lexicon.enBigramNexts(for: prev) where bg.next.hasPrefix(lower) {
-                scored[bg.next] = (scored[bg.next] ?? 10000) + Double(bg.weight) * 0.5
+                if let cur = scored[bg.next] {
+                    scored[bg.next] = (cur.display, cur.score + Double(bg.weight) * 0.5)
+                }
             }
         }
 
-        let sortedWords = scored.sorted { lhs, rhs in
-            if lhs.value != rhs.value { return lhs.value > rhs.value }
-            return lhs.key.count < rhs.key.count
+        let sortedWords = scored.values.sorted { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return lhs.display.count < rhs.display.count
         }
 
         let autoSpace = KeyboardSettings.shared.englishAutoSpaceEnabled
         var list: [Candidate] = []
         var seenDisplay = Set<String>()
 
-        // 0. User-configured custom preset phrases
         for (idx, preset) in CustomConfigStore.shared.matchingCustomPhrases(forCode: lower).prefix(4).enumerated() {
-            let isExact = preset.code.lowercased() == lower
             if seenDisplay.insert(preset.text).inserted {
                 list.append(Candidate(
                     text: preset.text,
                     consumedLength: rawLen,
                     source: .customPhrase,
-                    score: isExact ? 42000.0 - Double(idx * 100) : 18000.0 - Double(idx * 100),
+                    score: 48000.0 - Double(idx * 100),
                     appendsTrailingSpace: false
                 ))
             }
         }
 
-        for (word, score) in sortedWords.prefix(16) {
-            let cased = applyCasing(of: raw, to: word)
-            if seenDisplay.insert(cased).inserted {
+        for item in sortedWords.prefix(16) {
+            if seenDisplay.insert(item.display).inserted {
                 list.append(Candidate(
-                    text: cased,
+                    text: item.display,
                     consumedLength: rawLen,
                     source: .englishWord,
-                    score: score,
+                    score: item.score,
                     appendsTrailingSpace: autoSpace
                 ))
             }
         }
 
         if !seenDisplay.contains(raw) {
-            let insertIdx = min(1, list.count)
-            list.insert(Candidate(
-                text: raw,
-                consumedLength: rawLen,
-                source: .rawInput,
-                score: 5000,
-                appendsTrailingSpace: autoSpace
-            ), at: insertIdx)
+            list.insert(Candidate(text: raw, consumedLength: rawLen, source: .rawInput, score: 5000, appendsTrailingSpace: autoSpace), at: min(1, list.count))
+        }
+
+        // Inject English semantic emoji/symbol (e.g. "smile" -> 😄, "percent" -> %)
+        if let topText = list.first?.text {
+            let emojis = lexicon.emojiSuggestions(for: topText)
+            for (idx, em) in emojis.prefix(2).enumerated() where seenDisplay.insert(em).inserted {
+                list.insert(Candidate(text: em, consumedLength: rawLen, source: .punctuation, score: 15000 - Double(idx * 10)), at: min(1 + idx, list.count))
+            }
         }
 
         currentCandidates = list
         isShowingPredictions = false
-        return EngineSnapshot(
-            composingDisplay: raw,
-            candidates: list,
-            isShowingPredictions: false
-        )
+        return EngineSnapshot(composingDisplay: raw, candidates: list, isShowingPredictions: false)
     }
 
     private func computeChineseCandidates() -> EngineSnapshot {
         let scheme = KeyboardSettings.shared.pinyinScheme
         let fuzzy = KeyboardSettings.shared.fuzzyPinyinEnabled
-        let seg = segmenter.segment(composingText, scheme: scheme)
-        let syllables = seg.syllables
-        let cumLens = seg.cumulativeRawLengths
-        let totalRawLen = composingText.count
-
-        guard !syllables.isEmpty else {
+        let allSegs = segmenter.allTopSegmentations(composingText, scheme: scheme, maxPaths: 4)
+        guard let primarySeg = allSegs.first, !primarySeg.syllables.isEmpty else {
             return refreshPredictions(documentContextBefore: nil)
         }
+
+        let syllables = primarySeg.syllables
+        let cumLens = primarySeg.cumulativeRawLengths
+        let totalRawLen = composingText.count
+        let cleanRaw = composingText.replacingOccurrences(of: "'", with: "").lowercased()
+        let isValidSinglePinyin = (syllables.count == 1 && primarySeg.isAllCompleteValid)
 
         var results: [Candidate] = []
         var seen = Set<String>()
@@ -375,9 +353,8 @@ public final class InputEngine {
             }
         }
 
-        let prevToken = lastCommittedToken
         let prevBigrams: [String: Double] = {
-            guard let prev = prevToken else { return [:] }
+            guard let prev = lastCommittedToken else { return [:] }
             var map: [String: Double] = [:]
             for item in habitStore.predictedNextTokens(after: prev, isEnglish: false) {
                 map[item.next] = item.score * 2.0
@@ -388,33 +365,32 @@ public final class InputEngine {
             return map
         }()
 
-        // 0. User-configured custom preset phrases (预设词)
-        let cleanRaw = composingText.replacingOccurrences(of: "'", with: "").lowercased()
+        // 0. Custom preset phrases (预设词)
         for (idx, preset) in CustomConfigStore.shared.matchingCustomPhrases(forCode: cleanRaw).prefix(5).enumerated() {
             let isExact = preset.code.lowercased() == cleanRaw
             appendCandidate(Candidate(
                 text: preset.text,
                 consumedLength: totalRawLen,
                 source: .customPhrase,
-                score: isExact ? 900_000.0 - Double(idx * 100) : 220_000.0 - Double(idx * 100)
+                score: isExact ? 950_000.0 - Double(idx * 100) : 220_000.0 - Double(idx * 100)
             ))
         }
 
         var foundExactPhrase = false
 
-        // 1. Full sequence exact & fuzzy phrase matches from 36k lexicon + personal learned words
-        if syllables.count >= 2 {
-            let fullKey = syllables.joined(separator: " ")
+        // 1. Evaluate ALL Top-K segmentations (fixes `changan -> 长按/长安`, `fangan -> 方案`, `xian -> 西安`!)
+        for (pathIdx, seg) in allSegs.enumerated() where seg.syllables.count >= 2 {
+            let fullKey = seg.syllables.joined(separator: " ")
 
-            // 1a. Personal learned phrases (自造词 & 高频自选词)
+            // 1a. Personal learned phrases (自造词)
             for (idx, custom) in habitStore.customWords(forPinyinKey: fullKey).enumerated() {
                 foundExactPhrase = true
-                let score = 680_000.0 - Double(idx * 5000) + habitStore.unigramBoost(for: custom) * 80.0 + (prevBigrams[custom] ?? 0)
+                let score = 720_000.0 - Double(idx * 5000) + habitStore.unigramBoost(for: custom) * 80.0 + (prevBigrams[custom] ?? 0)
                 appendCandidate(Candidate(text: custom, consumedLength: totalRawLen, source: .pinyinPhrase, score: score))
             }
 
-            // 1b. Exact & fuzzy phrase lookup in 36k dictionary
-            let keysToCheck = expandedPhraseKeys(syllables: syllables, fuzzy: fuzzy)
+            // 1b. Exact & fuzzy phrase lookup in 36k lexicon
+            let keysToCheck = (pathIdx == 0) ? expandedPhraseKeys(syllables: seg.syllables, fuzzy: fuzzy) : [fullKey]
             for (kIdx, key) in keysToCheck.enumerated() {
                 if let entries = lexicon.words(forPinyin: key) {
                     if kIdx == 0 { foundExactPhrase = true }
@@ -425,13 +401,15 @@ public final class InputEngine {
                             text: entry.word,
                             consumedLength: totalRawLen,
                             source: .pinyinPhrase,
-                            score: 300_000.0 - fuzzyPenalty + min(Double(entry.frequency), 250_000.0) + boost
+                            score: 360_000.0 - fuzzyPenalty + min(Double(entry.frequency), 260_000.0) + boost
                         ))
                     }
                 }
             }
+        }
 
-            // 1c. Abbreviated initial match (简拼: "jt" -> 今天, "nh" -> 你好, "tq" -> 天气)
+        // 1c. Abbreviated initial match (简拼: "jt" -> 今天, "nh" -> 你好)
+        if syllables.count >= 2 && syllables.count <= 4 {
             let initials = syllables.compactMap { $0.first }.map { String($0) }.joined()
             if initials.count == syllables.count {
                 for entry in lexicon.words(forInitials: initials).prefix(8) {
@@ -441,13 +419,16 @@ public final class InputEngine {
                             text: entry.word,
                             consumedLength: totalRawLen,
                             source: .pinyinPhrase,
-                            score: 210_000.0 + min(Double(entry.frequency), 150_000.0) * 0.6 + boost
+                            score: 230_000.0 + min(Double(entry.frequency), 150_000.0) * 0.6 + boost
                         ))
                     }
                 }
             }
+        }
 
-            // 1d. Greedy DP sentence assembly for longer sentences (e.g. "jintiantianqizhenhao")
+        // 1d. Greedy DP sentence assembly ONLY when EVERY syllable is a complete valid Mandarin syllable!
+        // (Fixes garbage like `chatgpt -> 差他尬怕他`, `token -> 他哦肯`, `woxiag -> 我下尬`!)
+        if primarySeg.isAllCompleteValid && syllables.count >= 2 {
             if let assembled = assembleSentence(syllables: syllables) {
                 appendCandidate(Candidate(
                     text: assembled,
@@ -456,29 +437,31 @@ public final class InputEngine {
                     score: foundExactPhrase ? 260_000.0 : 340_000.0
                 ))
             }
+        }
 
-            // 1e. Prefix sub-phrases (consuming first k syllables)
-            if syllables.count >= 3 {
-                for prefixCount in stride(from: min(syllables.count - 1, 4), through: 2, by: -1) {
-                    let subKey = syllables.prefix(prefixCount).joined(separator: " ")
-                    let consumed = cumLens[prefixCount - 1]
-                    if let entries = lexicon.words(forPinyin: subKey) {
-                        for entry in entries.prefix(3) {
-                            let boost = habitStore.unigramBoost(for: entry.word) * 50.0 + (prevBigrams[entry.word] ?? 0)
-                            appendCandidate(Candidate(
-                                text: entry.word,
-                                consumedLength: consumed,
-                                source: .pinyinPhrase,
-                                score: 150_000.0 + Double(prefixCount * 10_000) + min(Double(entry.frequency), 100_000.0) * 0.4 + boost
-                            ))
-                        }
+        // 1e. Prefix sub-phrases (consuming first k syllables)
+        if syllables.count >= 3 {
+            for prefixCount in stride(from: min(syllables.count - 1, 4), through: 2, by: -1) {
+                let subSyls = Array(syllables.prefix(prefixCount))
+                guard subSyls.allSatisfy({ lexicon.validSyllables.contains($0) }) else { continue }
+                let subKey = subSyls.joined(separator: " ")
+                let consumed = cumLens[prefixCount - 1]
+                if let entries = lexicon.words(forPinyin: subKey) {
+                    for entry in entries.prefix(3) {
+                        let boost = habitStore.unigramBoost(for: entry.word) * 50.0 + (prevBigrams[entry.word] ?? 0)
+                        appendCandidate(Candidate(
+                            text: entry.word,
+                            consumedLength: consumed,
+                            source: .pinyinPhrase,
+                            score: 155_000.0 + Double(prefixCount * 10_000) + min(Double(entry.frequency), 100_000.0) * 0.4 + boost
+                        ))
                     }
                 }
             }
         }
 
-        // 2. Pinyin Typo Correction (纠错系统: nihoa->你好, shneme->什么, jintan->今天, kdyi->可以)
-        if !scheme.isShuangpin && (!foundExactPhrase || seg.hasTrailingPartial) {
+        // 2. Pinyin Typo Correction — NEVER runs on valid 1-syllable pinyin (fixes `xiao -> 喜爱`!)
+        if !scheme.isShuangpin && !isValidSinglePinyin && (!foundExactPhrase || !primarySeg.isAllCompleteValid) {
             let corrections = TypoCorrector.suggestPinyinCorrections(
                 for: composingText,
                 segmenter: segmenter,
@@ -487,7 +470,7 @@ public final class InputEngine {
             for corr in corrections {
                 if let entries = lexicon.words(forPinyin: corr.pinyinKey) {
                     for entry in entries.prefix(3) {
-                        let score = 290_000.0 - corr.penalty * 20.0 + min(Double(entry.frequency), 180_000.0) * 0.8
+                        let score = 310_000.0 - corr.penalty * 20.0 + min(Double(entry.frequency), 180_000.0) * 0.75
                         appendCandidate(Candidate(
                             text: entry.word,
                             consumedLength: totalRawLen,
@@ -496,12 +479,12 @@ public final class InputEngine {
                         ))
                     }
                 } else if let chars = lexicon.singleChars[corr.pinyinKey] {
-                    for (idx, ch) in chars.prefix(4).enumerated() {
+                    for (idx, ch) in chars.prefix(3).enumerated() {
                         appendCandidate(Candidate(
                             text: ch,
                             consumedLength: totalRawLen,
                             source: .pinyinSingle,
-                            score: 125_000.0 - corr.penalty * 10.0 - Double(idx * 2000)
+                            score: 120_000.0 - corr.penalty * 10.0 - Double(idx * 2000)
                         ))
                     }
                 }
@@ -515,9 +498,9 @@ public final class InputEngine {
 
         for (sylIdx, syl) in firstSyllableCandidates.enumerated() {
             if let chars = lexicon.singleChars[syl] {
-                let exactPenalty = (syl == firstSyllable) ? 0.0 : Double((sylIdx + 1) * 18_000)
+                let exactPenalty = (syl == firstSyllable) ? 0.0 : Double((sylIdx + 1) * 20_000)
                 for (charIdx, ch) in chars.prefix(36).enumerated() {
-                    let baseScore = 130_000.0 - exactPenalty - Double(charIdx * 1800)
+                    let baseScore = 180_000.0 - exactPenalty - Double(charIdx * 2000)
                     let boost = habitStore.unigramBoost(for: ch) * 65.0 + (prevBigrams[ch] ?? 0)
                     appendCandidate(Candidate(
                         text: ch,
@@ -529,40 +512,71 @@ public final class InputEngine {
             }
         }
 
-        // 4. Chinese-English mixed words
+        // 4. Smart Hot English & Tech Words in Chinese mode!
+        // - If `cleanRaw` is NOT a valid 1-syllable Chinese pinyin (like `chatgpt`, `gemini`, `token`, `wifi`, `iphone`, `api`, `bug`),
+        //   hot English/tech words rank RIGHT AT #1 (450k)!
+        // - If `cleanRaw` IS a valid 1-syllable Chinese pinyin (like `ge`, `an`, `he`, `me`), Chinese chars (`个`, `按`, `和`) stay #1!
+        let looksLikeEnglish = !primarySeg.isAllCompleteValid && !foundExactPhrase
         if cleanRaw.count >= 2 {
-            for (idx, item) in lexicon.englishCompletions(prefix: cleanRaw, limit: 2).enumerated() {
-                let isExact = item.word == cleanRaw
-                let base = isExact ? 175_000.0 : 85_000.0 - Double(idx * 6000)
-                appendCandidate(Candidate(
-                    text: applyCasing(of: cleanRaw, to: item.word),
-                    consumedLength: totalRawLen,
-                    source: .englishWord,
-                    score: base
-                ))
+            // 4a. Curated hot tech/AI words (`ChatGPT`, `Gemini`, `token`, `iPhone`, `iOS`, `WiFi`...)
+            for (idx, hot) in lexicon.hotEnglishPrefixMatches(prefix: cleanRaw, limit: 3).enumerated() {
+                let isExact = hot.lowercased() == cleanRaw
+                let score: Double
+                if !isValidSinglePinyin && (isExact || (looksLikeEnglish && cleanRaw.count >= 3)) {
+                    score = isExact ? 520_000.0 : 380_000.0 - Double(idx * 10_000)
+                } else {
+                    score = isExact ? 115_000.0 : 75_000.0 - Double(idx * 5000)
+                }
+                appendCandidate(Candidate(text: hot, consumedLength: totalRawLen, source: .englishWord, score: score))
+            }
+
+            // 4b. General English words (only rank high when input isn't valid Chinese & len >= 3, e.g. `token`, `hello`)
+            if !isValidSinglePinyin && cleanRaw.count >= 3 {
+                for (idx, item) in lexicon.englishCompletions(prefix: cleanRaw, limit: 2).enumerated() {
+                    let isExact = item.word == cleanRaw
+                    let display = lexicon.hotEnglishExact(for: item.word) ?? applyCasing(of: cleanRaw, to: item.word)
+                    let score: Double
+                    if isExact && looksLikeEnglish {
+                        score = 460_000.0 - Double(idx * 5000)
+                    } else if isExact {
+                        score = 135_000.0
+                    } else if looksLikeEnglish && cleanRaw.count >= 4 {
+                        score = 240_000.0 - Double(idx * 8000)
+                    } else {
+                        score = 70_000.0 - Double(idx * 5000)
+                    }
+                    appendCandidate(Candidate(text: display, consumedLength: totalRawLen, source: .englishWord, score: score))
+                }
             }
         }
 
         // 5. Raw Latin fallback
-        appendCandidate(Candidate(
-            text: cleanRaw,
-            consumedLength: totalRawLen,
-            source: .rawInput,
-            score: 100.0
-        ))
+        appendCandidate(Candidate(text: cleanRaw, consumedLength: totalRawLen, source: .rawInput, score: 100.0))
 
         results.sort { $0.score > $1.score }
         if results.count > 40 {
             results = Array(results.prefix(40))
         }
 
+        // 6. Semantic Emoji & Symbol injection (e.g. 打「笑」出 😂😄, 打「百分比」出 %, 打「狗头」出 🐶)
+        var emojiInjected: [Candidate] = []
+        var emojiSeen = Set<String>()
+        for cand in results.prefix(3) where cand.consumedLength == totalRawLen {
+            for em in lexicon.emojiSuggestions(for: cand.text).prefix(2) {
+                if emojiSeen.insert(em).inserted && !results.contains(where: { $0.text == em }) {
+                    emojiInjected.append(Candidate(text: em, consumedLength: totalRawLen, source: .punctuation, score: cand.score - 1))
+                }
+            }
+            if emojiInjected.count >= 2 { break }
+        }
+        if !emojiInjected.isEmpty {
+            let insertPos = min(2, results.count)
+            results.insert(contentsOf: emojiInjected, at: insertPos)
+        }
+
         currentCandidates = results
         isShowingPredictions = false
-        return EngineSnapshot(
-            composingDisplay: seg.displayText,
-            candidates: results,
-            isShowingPredictions: false
-        )
+        return EngineSnapshot(composingDisplay: primarySeg.displayText, candidates: results, isShowingPredictions: false)
     }
 
     private func candidateSyllables(for syllable: String, fuzzy: Bool) -> [String] {
@@ -633,9 +647,6 @@ public final class InputEngine {
                 let syl = syllables[i]
                 if let ch = lexicon.singleChars[syl]?.first {
                     output.append(ch)
-                } else if let pref = lexicon.syllablesWithPrefix(syl, limit: 1).first,
-                          let ch = lexicon.singleChars[pref]?.first {
-                    output.append(ch)
                 } else {
                     return nil
                 }
@@ -658,9 +669,7 @@ public final class InputEngine {
     }
 
     private func extractPreviousToken(from context: String?, isEnglish: Bool) -> String? {
-        guard let ctx = context?.trimmingCharacters(in: .whitespacesAndNewlines), !ctx.isEmpty else {
-            return nil
-        }
+        guard let ctx = context?.trimmingCharacters(in: .whitespacesAndNewlines), !ctx.isEmpty else { return nil }
         if isEnglish {
             return ctx.split(whereSeparator: { $0.isWhitespace }).last.map { String($0) }
         } else {

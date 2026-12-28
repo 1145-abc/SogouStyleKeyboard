@@ -41,6 +41,8 @@
 		D06E86F399FECBF8082BDD6D /* zh_bigrams.tsv */ = {isa = PBXBuildFile; fileRef = B2712929EBE8106150134DA4 /* zh_bigrams.tsv */; };
 		09317A38AB8EDF0CD1D588AE /* en_words.tsv */ = {isa = PBXBuildFile; fileRef = 06911A3C91E8B38EBA007AD8 /* en_words.tsv */; };
 		184B92554E0DB4D70FD03685 /* en_bigrams.tsv */ = {isa = PBXBuildFile; fileRef = C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */; };
+		116706FA31218042F8ED9BD2 /* hot_en.tsv */ = {isa = PBXBuildFile; fileRef = 52C5817F837ACD8CDEFE1C35 /* hot_en.tsv */; };
+		199975546FB37E45903C64AE /* zh_emoji.tsv */ = {isa = PBXBuildFile; fileRef = 26F3EEBB979322E022AD793F /* zh_emoji.tsv */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -102,6 +104,8 @@
 		B2712929EBE8106150134DA4 /* zh_bigrams.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_bigrams.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_bigrams.tsv"; sourceTree = SOURCE_ROOT; };
 		06911A3C91E8B38EBA007AD8 /* en_words.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "en_words.tsv"; path = "SogouStyleKeyboardExtension/Resources/en_words.tsv"; sourceTree = SOURCE_ROOT; };
 		C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "en_bigrams.tsv"; path = "SogouStyleKeyboardExtension/Resources/en_bigrams.tsv"; sourceTree = SOURCE_ROOT; };
+		52C5817F837ACD8CDEFE1C35 /* hot_en.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "hot_en.tsv"; path = "SogouStyleKeyboardExtension/Resources/hot_en.tsv"; sourceTree = SOURCE_ROOT; };
+		26F3EEBB979322E022AD793F /* zh_emoji.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_emoji.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_emoji.tsv"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -214,6 +218,8 @@
 				B2712929EBE8106150134DA4 /* zh_bigrams.tsv */,
 				06911A3C91E8B38EBA007AD8 /* en_words.tsv */,
 				C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */,
+				52C5817F837ACD8CDEFE1C35 /* hot_en.tsv */,
+				26F3EEBB979322E022AD793F /* zh_emoji.tsv */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -313,6 +319,8 @@
 				D06E86F399FECBF8082BDD6D,
 				09317A38AB8EDF0CD1D588AE,
 				184B92554E0DB4D70FD03685,
+				116706FA31218042F8ED9BD2,
+				199975546FB37E45903C64AE,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

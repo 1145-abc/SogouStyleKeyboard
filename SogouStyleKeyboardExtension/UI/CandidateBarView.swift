@@ -1,9 +1,9 @@
 import UIKit
 
-/// Minimal, ultra-fast candidate & prediction bar:
-/// - Single compact left icon (Hamster-style drawer toggle) keeping 90% width clean for candidates
-/// - Pooled reusable UIButtons with direct frame layout (<0.3ms per keystroke, zero AutoLayout churn!)
-/// - Compact right expand/dismiss icon
+/// Ultra-clean, ZERO-ANIMATION candidate & prediction bar:
+/// - Uses `UIButton(type: .custom)` + `UIView.performWithoutAnimation` so words snap instantly with zero blink/fade!
+/// - Adjustable candidate font size, composing font size, and bar height (Hamster-style)
+/// - Single compact left icon (drawer toggle) + right expand/dismiss icon
 public final class CandidateBarView: UIView {
 
     public var onSelectCandidate: ((Candidate) -> Void)?
@@ -11,21 +11,20 @@ public final class CandidateBarView: UIView {
     public var onToggleExpandCandidates: (() -> Void)?
     public var onDismissKeyboard: (() -> Void)?
 
-    private let menuButton = UIButton(type: .system)
+    private let menuButton = UIButton(type: .custom)
     private let composingLabel = UILabel()
     private let scrollView = UIScrollView()
-    private let rightButton = UIButton(type: .system)
+    private let rightButton = UIButton(type: .custom)
     private let bottomSeparator = UIView()
 
-    // Pooled reusable buttons (zero allocation / zero UIStackView overhead during rapid typing!)
-    private let maxPooledButtons = 22
+    private let maxPooledButtons = 24
     private var pooledButtons: [UIButton] = []
 
     private var candidates: [Candidate] = []
     private var isExpanded: Bool = false
     private var isDrawerOpen: Bool = false
     private var isShowingPredictions: Bool = true
-    private var statusOverrideText: String?
+    private var isOverlayActive: Bool = false
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -40,7 +39,7 @@ public final class CandidateBarView: UIView {
     private func setupView() {
         backgroundColor = KeyboardTheme.candidateBarBackground
 
-        menuButton.tintColor = UIColor(white: 0.86, alpha: 0.92)
+        menuButton.tintColor = UIColor(white: 0.84, alpha: 0.92)
         menuButton.setImage(
             UIImage(systemName: "chevron.down.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
             for: .normal
@@ -48,8 +47,8 @@ public final class CandidateBarView: UIView {
         menuButton.addTarget(self, action: #selector(handleMenuTap), for: .touchUpInside)
         addSubview(menuButton)
 
-        composingLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        composingLabel.textColor = KeyboardTheme.candidateAccent
+        composingLabel.font = .systemFont(ofSize: CustomConfigStore.shared.config.composingFontSize, weight: .regular)
+        composingLabel.textColor = KeyboardTheme.secondaryHintText
         composingLabel.lineBreakMode = .byTruncatingHead
         composingLabel.isHidden = true
         addSubview(composingLabel)
@@ -59,10 +58,14 @@ public final class CandidateBarView: UIView {
         scrollView.alwaysBounceHorizontal = true
         addSubview(scrollView)
 
+        // UIButton(type: .custom) avoids UIKit's built-in .system title crossfade animation!
         for i in 0..<maxPooledButtons {
-            let btn = UIButton(type: .system)
+            let btn = UIButton(type: .custom)
             btn.tag = i
             btn.isHidden = true
+            btn.adjustsImageWhenHighlighted = false
+            btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+            btn.setTitleColor(UIColor(white: 0.65, alpha: 1.0), for: .highlighted)
             btn.addTarget(self, action: #selector(handleCandidateTap(_:)), for: .touchUpInside)
             scrollView.addSubview(btn)
             pooledButtons.append(btn)
@@ -70,7 +73,7 @@ public final class CandidateBarView: UIView {
 
         rightButton.tintColor = UIColor(white: 0.78, alpha: 0.88)
         rightButton.setImage(
-            UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)),
+            UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)),
             for: .normal
         )
         rightButton.addTarget(self, action: #selector(handleRightTap), for: .touchUpInside)
@@ -78,6 +81,17 @@ public final class CandidateBarView: UIView {
 
         bottomSeparator.backgroundColor = KeyboardTheme.separatorColor
         addSubview(bottomSeparator)
+    }
+
+    public func applyThemeAndTypography() {
+        UIView.performWithoutAnimation {
+            let cfg = CustomConfigStore.shared.config
+            composingLabel.font = .systemFont(ofSize: max(10, min(16, cfg.composingFontSize)), weight: .regular)
+            composingLabel.textColor = KeyboardTheme.candidateAccent
+            setDrawerOpen(isDrawerOpen, overlayActive: isOverlayActive)
+            applyCandidatesToPool()
+            layoutPooledCandidateButtons()
+        }
     }
 
     public override func layoutSubviews() {
@@ -94,8 +108,9 @@ public final class CandidateBarView: UIView {
         rightButton.frame = CGRect(x: w - rightW - 2, y: 0, width: rightW, height: h - 1)
 
         if hasTopStrip {
-            composingLabel.frame = CGRect(x: leftW + 4, y: 1, width: w - leftW - rightW - 10, height: 13)
-            scrollView.frame = CGRect(x: leftW + 2, y: 13, width: w - leftW - rightW - 6, height: h - 14)
+            let compH = max(13, CustomConfigStore.shared.config.composingFontSize + 2)
+            composingLabel.frame = CGRect(x: leftW + 6, y: 1, width: w - leftW - rightW - 12, height: compH)
+            scrollView.frame = CGRect(x: leftW + 2, y: compH, width: w - leftW - rightW - 6, height: max(20, h - compH - 1))
         } else {
             scrollView.frame = CGRect(x: leftW + 2, y: 0, width: w - leftW - rightW - 6, height: h - 1)
         }
@@ -106,12 +121,15 @@ public final class CandidateBarView: UIView {
 
     public func setDrawerOpen(_ open: Bool, overlayActive: Bool) {
         isDrawerOpen = open
-        let iconName = open ? "chevron.up.circle.fill" : (overlayActive ? "pencil.tip.crop.circle.fill" : "chevron.down.circle")
-        menuButton.setImage(
-            UIImage(systemName: iconName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
-            for: .normal
-        )
-        menuButton.tintColor = (open || overlayActive) ? KeyboardTheme.candidateAccent : UIColor(white: 0.86, alpha: 0.92)
+        isOverlayActive = overlayActive
+        UIView.performWithoutAnimation {
+            let iconName = open ? "chevron.up.circle.fill" : (overlayActive ? "pencil.tip.crop.circle.fill" : "chevron.down.circle")
+            menuButton.setImage(
+                UIImage(systemName: iconName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
+                for: .normal
+            )
+            menuButton.tintColor = (open || overlayActive) ? KeyboardTheme.candidateAccent : UIColor(white: 0.84, alpha: 0.92)
+        }
     }
 
     public func setExpanded(_ expanded: Bool) {
@@ -120,48 +138,56 @@ public final class CandidateBarView: UIView {
     }
 
     public func showStatusMessage(_ message: String) {
-        statusOverrideText = message
-        composingLabel.text = message
-        composingLabel.isHidden = false
-        setNeedsLayout()
-    }
-
-    public func clearStatusMessage() {
-        statusOverrideText = nil
+        UIView.performWithoutAnimation {
+            composingLabel.text = message
+            composingLabel.isHidden = false
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
     }
 
     public func update(with snapshot: EngineSnapshot, languageMode: InputLanguageMode) {
-        statusOverrideText = nil
-        candidates = snapshot.candidates
-        isShowingPredictions = snapshot.isShowingPredictions
+        UIView.performWithoutAnimation {
+            candidates = snapshot.candidates
+            isShowingPredictions = snapshot.isShowingPredictions
 
-        if !snapshot.composingDisplay.isEmpty {
-            composingLabel.text = snapshot.composingDisplay
-            composingLabel.isHidden = false
-        } else {
-            composingLabel.text = nil
-            composingLabel.isHidden = true
+            if !snapshot.composingDisplay.isEmpty {
+                composingLabel.text = snapshot.composingDisplay
+                composingLabel.isHidden = false
+            } else {
+                composingLabel.text = nil
+                composingLabel.isHidden = true
+            }
+
+            applyCandidatesToPool()
+            updateRightIcon()
+            scrollView.setContentOffset(.zero, animated: false)
+            setNeedsLayout()
+            layoutIfNeeded()
         }
-
-        applyCandidatesToPool()
-        updateRightIcon()
-        scrollView.setContentOffset(.zero, animated: false)
-        setNeedsLayout()
     }
 
     public func updateWithHandwritingCandidates(_ hwCandidates: [Candidate], statusHint: String) {
-        candidates = hwCandidates
-        isShowingPredictions = false
-        composingLabel.text = statusHint
-        composingLabel.isHidden = statusHint.isEmpty
-        applyCandidatesToPool()
-        updateRightIcon()
-        scrollView.setContentOffset(.zero, animated: false)
-        setNeedsLayout()
+        UIView.performWithoutAnimation {
+            candidates = hwCandidates
+            isShowingPredictions = false
+            composingLabel.text = statusHint
+            composingLabel.isHidden = statusHint.isEmpty
+            applyCandidatesToPool()
+            updateRightIcon()
+            scrollView.setContentOffset(.zero, animated: false)
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
     }
 
     private func applyCandidatesToPool() {
         let count = min(candidates.count, maxPooledButtons)
+        let fontSize = max(14.0, min(25.0, CustomConfigStore.shared.config.candidateFontSize))
+        let primaryFont = UIFont.systemFont(ofSize: fontSize, weight: .medium)
+        let regularFont = UIFont.systemFont(ofSize: fontSize, weight: .regular)
+        let accentColor = KeyboardTheme.candidateAccent
+
         for i in 0..<maxPooledButtons {
             let btn = pooledButtons[i]
             if i < count {
@@ -169,16 +195,14 @@ public final class CandidateBarView: UIView {
                 btn.isHidden = false
                 btn.setTitle(cand.displayText, for: .normal)
                 let isPrimaryFirst = (i == 0 && !isShowingPredictions)
-                btn.titleLabel?.font = isPrimaryFirst
-                    ? .systemFont(ofSize: 16.5, weight: .medium)
-                    : .systemFont(ofSize: 16, weight: .regular)
+                btn.titleLabel?.font = isPrimaryFirst ? primaryFont : regularFont
 
                 if isPrimaryFirst {
-                    btn.setTitleColor(KeyboardTheme.candidateAccent, for: .normal)
+                    btn.setTitleColor(accentColor, for: .normal)
                 } else if cand.source == .customPhrase {
-                    btn.setTitleColor(UIColor(red: 0.98, green: 0.80, blue: 0.40, alpha: 1.0), for: .normal)
+                    btn.setTitleColor(UIColor(red: 0.96, green: 0.82, blue: 0.45, alpha: 1.0), for: .normal)
                 } else if cand.source == .punctuation {
-                    btn.setTitleColor(KeyboardTheme.candidateAccent, for: .normal)
+                    btn.setTitleColor(accentColor, for: .normal)
                 } else {
                     btn.setTitleColor(isShowingPredictions ? KeyboardTheme.predictionTint : KeyboardTheme.primaryText, for: .normal)
                 }
@@ -194,33 +218,36 @@ public final class CandidateBarView: UIView {
 
         let count = min(candidates.count, maxPooledButtons)
         var x: CGFloat = 4
-        let gap: CGFloat = 4
-        let font = UIFont.systemFont(ofSize: 16.5, weight: .medium)
+        let gap: CGFloat = 6
+        let fontSize = max(14.0, min(25.0, CustomConfigStore.shared.config.candidateFontSize))
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .medium)
 
         for i in 0..<count {
             let btn = pooledButtons[i]
             let title = candidates[i].displayText
             let textW = (title as NSString).size(withAttributes: [.font: font]).width
-            let btnW = max(textW + 18, 34)
+            let btnW = max(textW + 18, 36)
             btn.frame = CGRect(x: x, y: 0, width: btnW, height: h)
             x += btnW + gap
         }
-        scrollView.contentSize = CGSize(width: max(x + 6, scrollView.bounds.width), height: h)
+        scrollView.contentSize = CGSize(width: max(x + 8, scrollView.bounds.width), height: h)
     }
 
     private func updateRightIcon() {
-        let iconName: String
-        if isExpanded {
-            iconName = "chevron.up"
-        } else if candidates.count > 6 {
-            iconName = "chevron.down"
-        } else {
-            iconName = "keyboard.chevron.compact.down"
+        UIView.performWithoutAnimation {
+            let iconName: String
+            if isExpanded {
+                iconName = "chevron.up"
+            } else if candidates.count > 6 {
+                iconName = "chevron.down"
+            } else {
+                iconName = "keyboard.chevron.compact.down"
+            }
+            rightButton.setImage(
+                UIImage(systemName: iconName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)),
+                for: .normal
+            )
         }
-        rightButton.setImage(
-            UIImage(systemName: iconName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)),
-            for: .normal
-        )
     }
 
     @objc private func handleCandidateTap(_ sender: UIButton) {
@@ -279,25 +306,27 @@ public final class ExpandedCandidatesOverlayView: UIView {
         let w = bounds.width
         guard w > 0 else { return }
 
+        let fontSize = max(15.0, min(23.0, CustomConfigStore.shared.config.candidateFontSize))
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .regular)
         let padding: CGFloat = 8
         let gap: CGFloat = 6
-        let rowHeight: CGFloat = 38
+        let rowHeight: CGFloat = max(38, fontSize + 18)
         var x = padding
         var y = padding
 
         for (index, cand) in candidates.enumerated() {
-            let textW = (cand.displayText as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 16)]).width
+            let textW = (cand.displayText as NSString).size(withAttributes: [.font: font]).width
             let itemW = min(max(textW + 24, 48), w - padding * 2)
             if x + itemW > w - padding {
                 x = padding
                 y += rowHeight + gap
             }
-            let btn = UIButton(type: .system)
+            let btn = UIButton(type: .custom)
             btn.tag = index
             btn.frame = CGRect(x: x, y: y, width: itemW, height: rowHeight)
             btn.setTitle(cand.displayText, for: .normal)
             btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
-            btn.titleLabel?.font = .systemFont(ofSize: 16, weight: .regular)
+            btn.titleLabel?.font = font
             btn.backgroundColor = KeyboardTheme.keyNormalFill
             btn.layer.cornerRadius = 7
             btn.addTarget(self, action: #selector(handleTap(_:)), for: .touchUpInside)

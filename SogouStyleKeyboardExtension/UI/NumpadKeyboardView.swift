@@ -143,6 +143,13 @@ public final class NumpadKeyboardView: UIView {
         addSubview(returnButton)
     }
 
+    public func refreshThemeColors() {
+        leftColumnContainer.backgroundColor = KeyboardTheme.keyFunctionFill
+        for sub in subviews {
+            if let btn = sub as? KeyCapButton { btn.refreshThemeColors() }
+        }
+    }
+
     public func updateReturnKey(type: UIReturnKeyType) {
         let (title, useAccent) = QwertyKeyboardView.returnKeyPresentation(for: type)
         returnButton.primaryTitle = title

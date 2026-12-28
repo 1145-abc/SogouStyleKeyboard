@@ -1,14 +1,12 @@
 import Foundation
 
-public struct PinyinSegmentation {
-    /// Decoded syllables or partial initials (e.g. ["jin", "tian"] or ["j", "t"]).
+public struct PinyinSegmentation: Equatable {
     public let syllables: [String]
-    /// Number of raw characters in `composingText` consumed after each syllable index (cumulative).
     public let cumulativeRawLengths: [Int]
-    /// Formatted string shown above the candidate bar (e.g. "jin'tian").
     public let displayText: String
-    /// Whether the last token is an incomplete syllable prefix.
     public let hasTrailingPartial: Bool
+    /// True if every syllable is a complete valid Mandarin syllable (not a 1-letter broken leftover).
+    public let isAllCompleteValid: Bool
 }
 
 public final class PinyinSegmenter {
@@ -29,23 +27,98 @@ public final class PinyinSegmenter {
     }
 
     public func segment(_ rawInput: String, scheme: PinyinInputScheme) -> PinyinSegmentation {
+        return allTopSegmentations(rawInput, scheme: scheme, maxPaths: 1).first
+            ?? PinyinSegmentation(syllables: [], cumulativeRawLengths: [], displayText: "", hasTrailingPartial: false, isAllCompleteValid: false)
+    }
+
+    /// Returns up to `maxPaths` valid pinyin segmentations (resolving ambiguities like
+    /// `changan` -> ["chang","an"] & ["chan","gan"], `fangan` -> ["fang","an"] & ["fan","gan"],
+    /// `xian` -> ["xian"] & ["xi","an"]).
+    public func allTopSegmentations(_ rawInput: String, scheme: PinyinInputScheme, maxPaths: Int = 4) -> [PinyinSegmentation] {
         let lower = rawInput.lowercased()
-        guard !lower.isEmpty else {
-            return PinyinSegmentation(syllables: [], cumulativeRawLengths: [], displayText: "", hasTrailingPartial: false)
-        }
+        guard !lower.isEmpty else { return [] }
         if scheme.isShuangpin {
-            return segmentShuangpin(lower, scheme: scheme)
-        } else {
-            return segmentFullPinyin(lower)
+            return [segmentShuangpin(lower, scheme: scheme)]
+        }
+
+        let primary = segmentFullPinyinDP(lower)
+        var results: [PinyinSegmentation] = [primary]
+
+        // Only run multi-path search on clean inputs without explicit apostrophes up to 16 chars
+        if maxPaths > 1 && !lower.contains("'") && lower.count >= 3 && lower.count <= 16 {
+            let chars = Array(lower)
+            var altPaths: [([String], [Int])] = []
+            collectValidPaths(
+                chars: chars,
+                start: 0,
+                currentSyls: [],
+                currentLens: [],
+                maxSyllables: max(primary.syllables.count + 1, 5),
+                results: &altPaths,
+                cap: 12
+            )
+            // Sort by fewest syllables first, then prefer longer first syllable
+            altPaths.sort { lhs, rhs in
+                if lhs.0.count != rhs.0.count { return lhs.0.count < rhs.0.count }
+                return (lhs.0.first?.count ?? 0) > (rhs.0.first?.count ?? 0)
+            }
+            for (syls, lens) in altPaths {
+                let disp = syls.joined(separator: "'")
+                if !results.contains(where: { $0.syllables == syls }) {
+                    results.append(PinyinSegmentation(
+                        syllables: syls,
+                        cumulativeRawLengths: lens,
+                        displayText: disp,
+                        hasTrailingPartial: false,
+                        isAllCompleteValid: true
+                    ))
+                    if results.count >= maxPaths { break }
+                }
+            }
+        }
+        return results
+    }
+
+    private func collectValidPaths(
+        chars: [Character],
+        start: Int,
+        currentSyls: [String],
+        currentLens: [Int],
+        maxSyllables: Int,
+        results: inout [([String], [Int])],
+        cap: Int
+    ) {
+        if results.count >= cap { return }
+        if start == chars.count {
+            if !currentSyls.isEmpty {
+                results.append((currentSyls, currentLens))
+            }
+            return
+        }
+        if currentSyls.count >= maxSyllables { return }
+
+        let maxLen = min(6, chars.count - start)
+        for len in stride(from: maxLen, through: 1, by: -1) {
+            let sub = String(chars[start..<(start + len)])
+            if validSyllables.contains(sub) {
+                collectValidPaths(
+                    chars: chars,
+                    start: start + len,
+                    currentSyls: currentSyls + [sub],
+                    currentLens: currentLens + [start + len],
+                    maxSyllables: maxSyllables,
+                    results: &results,
+                    cap: cap
+                )
+            }
         }
     }
 
-    private func segmentFullPinyin(_ input: String) -> PinyinSegmentation {
+    private func segmentFullPinyinDP(_ input: String) -> PinyinSegmentation {
         let chars = Array(input)
         let n = chars.count
         var allSyllables: [String] = []
         var cumulativeLengths: [Int] = []
-        var displayParts: [String] = []
         var hasPartial = false
 
         var idx = 0
@@ -63,30 +136,28 @@ public final class PinyinSegmenter {
             let (chunkSyls, chunkLens, chunkPartial) = dpSegmentChunk(chunk, baseOffset: idx)
             allSyllables.append(contentsOf: chunkSyls)
             cumulativeLengths.append(contentsOf: chunkLens)
-            displayParts.append(contentsOf: chunkSyls)
-            hasPartial = chunkPartial
+            if chunkPartial { hasPartial = true }
 
-            // If a separator immediately follows this chunk, absorb it into the last cumulative length
             if chunkEnd < n && chars[chunkEnd] == "'" && !cumulativeLengths.isEmpty {
                 cumulativeLengths[cumulativeLengths.count - 1] = chunkEnd + 1
             }
             idx = chunkEnd + 1
         }
 
+        let allValid = !allSyllables.isEmpty && allSyllables.allSatisfy { validSyllables.contains($0) }
         return PinyinSegmentation(
             syllables: allSyllables,
             cumulativeRawLengths: cumulativeLengths,
-            displayText: displayParts.joined(separator: "'"),
-            hasTrailingPartial: hasPartial
+            displayText: allSyllables.joined(separator: "'"),
+            hasTrailingPartial: hasPartial || !allValid,
+            isAllCompleteValid: allValid
         )
     }
 
-    /// Optimal DP segmentation minimizing syllable count while preferring valid full syllables.
     private func dpSegmentChunk(_ chars: [Character], baseOffset: Int) -> ([String], [Int], Bool) {
         let m = chars.count
         guard m > 0 else { return ([], [], false) }
 
-        // dp[i] = (penaltyScore, prevIndex, syllableString, isPartial)
         let inf = 1_000_000
         var dpScore = Array(repeating: inf, count: m + 1)
         var dpPrev = Array(repeating: -1, count: m + 1)
@@ -102,8 +173,8 @@ public final class PinyinSegmenter {
             for len in stride(from: maxLen, through: 1, by: -1) {
                 let sub = String(chars[i..<(i + len)])
                 if validSyllables.contains(sub) {
-                    // Prefer longer complete syllables (lower score is better)
-                    let cost = 10 - min(len, 6)
+                    // Strongly prefer fewer syllables (each syllable adds base cost 12)
+                    let cost = 12 - min(len, 6)
                     if dpScore[i] + cost < dpScore[i + len] {
                         dpScore[i + len] = dpScore[i] + cost
                         dpPrev[i + len] = i
@@ -112,8 +183,7 @@ public final class PinyinSegmenter {
                     }
                     matchedAny = true
                 } else if (i + len == m) && validPrefixes.contains(sub) {
-                    // Valid trailing prefix (user mid-typing a syllable)
-                    let cost = 22 - min(len, 5)
+                    let cost = 24 - min(len, 5)
                     if dpScore[i] + cost < dpScore[i + len] {
                         dpScore[i + len] = dpScore[i] + cost
                         dpPrev[i + len] = i
@@ -122,8 +192,7 @@ public final class PinyinSegmenter {
                     }
                     matchedAny = true
                 } else if len == 1 && isInitialLetter(chars[i]) {
-                    // Single initial consonant for 简拼 (e.g. "j" + "t" -> 今天)
-                    let cost = 30
+                    let cost = 35
                     if dpScore[i] + cost < dpScore[i + 1] {
                         dpScore[i + 1] = dpScore[i] + cost
                         dpPrev[i + 1] = i
@@ -136,7 +205,7 @@ public final class PinyinSegmenter {
 
             if !matchedAny {
                 let sub = String(chars[i])
-                let cost = 50
+                let cost = 55
                 if dpScore[i] + cost < dpScore[i + 1] {
                     dpScore[i + 1] = dpScore[i] + cost
                     dpPrev[i + 1] = i
@@ -146,19 +215,19 @@ public final class PinyinSegmenter {
             }
         }
 
-        // Backtrack
         var syls: [String] = []
         var cumLens: [Int] = []
         var cur = m
-        let trailingPartial = dpPartial[m]
+        var anyPartial = false
         while cur > 0 && dpPrev[cur] >= 0 {
+            if dpPartial[cur] { anyPartial = true }
             syls.append(dpSyl[cur])
             cumLens.append(baseOffset + cur)
             cur = dpPrev[cur]
         }
         syls.reverse()
         cumLens.reverse()
-        return (syls, cumLens, trailingPartial)
+        return (syls, cumLens, anyPartial)
     }
 
     private func segmentShuangpin(_ input: String, scheme: PinyinInputScheme) -> PinyinSegmentation {
@@ -183,9 +252,7 @@ public final class PinyinSegmenter {
                     hasPartial = true
                 }
                 i += 2
-                if i < n && chars[i] == "'" {
-                    i += 1
-                }
+                if i < n && chars[i] == "'" { i += 1 }
                 cumLens.append(i)
             } else {
                 let prefix = ShuangpinMapper.initialPrefix(for: chars[i], scheme: scheme)
@@ -196,11 +263,13 @@ public final class PinyinSegmenter {
             }
         }
 
+        let allValid = !syllables.isEmpty && !hasPartial && syllables.allSatisfy { validSyllables.contains($0) }
         return PinyinSegmentation(
             syllables: syllables,
             cumulativeRawLengths: cumLens,
             displayText: syllables.joined(separator: "'"),
-            hasTrailingPartial: hasPartial
+            hasTrailingPartial: hasPartial,
+            isAllCompleteValid: allValid
         )
     }
 
@@ -213,7 +282,6 @@ public final class PinyinSegmenter {
         }
     }
 
-    /// Generates fuzzy syllable variants (zh/z, ch/c, sh/s, n/l, an/ang, en/eng, in/ing).
     public func fuzzyVariants(for syllable: String) -> [String] {
         var variants: [String] = [syllable]
         func addIfValid(_ candidate: String) {
@@ -230,8 +298,7 @@ public final class PinyinSegmenter {
         ]
         for (from, to) in initialSwaps {
             if syllable.hasPrefix(from) {
-                let rest = String(syllable.dropFirst(from.count))
-                addIfValid(to + rest)
+                addIfValid(to + String(syllable.dropFirst(from.count)))
             }
         }
 
@@ -244,12 +311,10 @@ public final class PinyinSegmenter {
         for base in currentList {
             for (from, to) in finalSwaps {
                 if base.hasSuffix(from) {
-                    let stem = String(base.dropLast(from.count))
-                    addIfValid(stem + to)
+                    addIfValid(String(base.dropLast(from.count)) + to)
                 }
             }
         }
-
         return variants
     }
 }

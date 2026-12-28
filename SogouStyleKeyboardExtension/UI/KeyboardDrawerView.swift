@@ -1,18 +1,19 @@
 import UIKit
 
-/// Hamster-style minimal 2x4 integrated function drawer triggered by the single left icon on CandidateBar.
-/// Keeps the main keyboard ultra-clean while exposing all switches, handwriting, and preset phrases in 1 tap.
+/// Hamster-style minimal 2x4 integrated function drawer:
+/// Gives 1-tap in-keyboard control over Scheme, Color Theme (全灰/暖橙/纯黑/蓝), Font Size,
+/// Preset Phrases, Handwriting Panel, Overlay Handwriting, Fuzzy Pinyin, and Backspace Swipe Mode.
 public final class KeyboardDrawerView: UIView {
 
     public enum DrawerAction: Int, CaseIterable {
         case cycleScheme = 0
+        case cycleColorTheme
+        case cycleCandidateFontSize
+        case presetPhrases
         case handwritingPanel
         case overlayHandwriting
-        case presetPhrases
         case fuzzyPinyin
         case backspaceMode
-        case swipeDownToggle
-        case heightPreset
     }
 
     public var onAction: ((DrawerAction) -> Void)?
@@ -22,7 +23,7 @@ public final class KeyboardDrawerView: UIView {
     private var tileButtons: [DrawerTileButton] = []
     private let phrasesContainer = UIView()
     private let phrasesScroll = UIScrollView()
-    private let phrasesBackButton = UIButton(type: .system)
+    private let phrasesBackButton = UIButton(type: .custom)
     private var isShowingPhrases = false
 
     public override init(frame: CGRect) {
@@ -46,14 +47,13 @@ public final class KeyboardDrawerView: UIView {
             tileButtons.append(tile)
         }
 
-        // Preset phrases sub-view (常用语)
         phrasesContainer.isHidden = true
         phrasesContainer.backgroundColor = backgroundColor
         addSubview(phrasesContainer)
 
         phrasesBackButton.setTitle("‹ 返回功能页", for: .normal)
-        phrasesBackButton.titleLabel?.font = .systemFont(ofSize: 13.5, weight: .medium)
-        phrasesBackButton.setTitleColor(KeyboardTheme.candidateAccent, for: .normal)
+        phrasesBackButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
+        phrasesBackButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
         phrasesBackButton.contentHorizontalAlignment = .left
         phrasesBackButton.addTarget(self, action: #selector(handlePhrasesBack), for: .touchUpInside)
         phrasesContainer.addSubview(phrasesBackButton)
@@ -68,16 +68,17 @@ public final class KeyboardDrawerView: UIView {
         let cfg = CustomConfigStore.shared.config
         let scheme = KeyboardSettings.shared.pinyinScheme
         let fuzzy = KeyboardSettings.shared.fuzzyPinyinEnabled
+        let fontPt = Int(round(cfg.candidateFontSize))
 
         let specs: [(icon: String, title: String, active: Bool)] = [
             ("square.and.pencil", "方案·\(scheme.shortName)", scheme.isShuangpin),
+            ("paintpalette", "配色·\(cfg.colorScheme.shortName)", false),
+            ("textformat.size", "字号·\(fontPt)pt", false),
+            ("text.bubble", "常用语", false),
             ("scribble.variable", isHandwritingPanel ? "返回26键" : "手写板", isHandwritingPanel),
             ("hand.draw", isOverlayEnabled ? "叠写·开" : "键盘叠写", isOverlayEnabled),
-            ("text.bubble", "常用语", false),
             ("waveform", fuzzy ? "模糊音·开" : "模糊音·关", fuzzy),
-            ("delete.left", cfg.backspaceSwipeMode == .slideFastDelete ? "左滑快删" : "左滑删句", false),
-            ("arrow.down.to.line", cfg.enableSwipeDown ? "下划·开" : "下划·关", cfg.enableSwipeDown),
-            ("arrow.up.and.down", "高度·\(cfg.heightPreset.displayName)", false)
+            ("delete.left", cfg.backspaceSwipeMode == .slideFastDelete ? "左滑快删" : "左滑删句", false)
         ]
 
         for (tile, spec) in zip(tileButtons, specs) {
@@ -145,7 +146,7 @@ public final class KeyboardDrawerView: UIView {
         var y: CGFloat = 4
 
         for (idx, entry) in phrases.enumerated() {
-            let btn = UIButton(type: .system)
+            let btn = UIButton(type: .custom)
             btn.tag = idx
             btn.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: rowH)
             btn.backgroundColor = UIColor(white: 1.0, alpha: 0.10)
@@ -191,9 +192,7 @@ private final class DrawerTileButton: UIControl {
     private let titleLabel = UILabel()
 
     override var isHighlighted: Bool {
-        didSet {
-            cardView.alpha = isHighlighted ? 0.65 : 1.0
-        }
+        didSet { cardView.alpha = isHighlighted ? 0.65 : 1.0 }
     }
 
     override init(frame: CGRect) {
@@ -226,12 +225,12 @@ private final class DrawerTileButton: UIControl {
         iconView.image = UIImage(systemName: iconName, withConfiguration: cfg)
         titleLabel.text = title
         if isActive {
-            cardView.backgroundColor = UIColor(red: 0.95, green: 0.42, blue: 0.10, alpha: 0.24)
-            iconView.tintColor = KeyboardTheme.candidateAccent
-            titleLabel.textColor = KeyboardTheme.candidateAccent
+            cardView.backgroundColor = UIColor(white: 1.0, alpha: 0.22)
+            iconView.tintColor = .white
+            titleLabel.textColor = .white
         } else {
             cardView.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
-            iconView.tintColor = UIColor(white: 0.92, alpha: 1.0)
+            iconView.tintColor = UIColor(white: 0.90, alpha: 1.0)
             titleLabel.textColor = UIColor(white: 0.72, alpha: 1.0)
         }
     }

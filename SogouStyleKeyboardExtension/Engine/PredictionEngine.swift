@@ -1,9 +1,7 @@
 import Foundation
 
-/// Computes immediate post-commit next-word & punctuation predictions using:
-/// 1. User-configured custom bigram rules (highest priority)
-/// 2. Real-time learned personal bigrams & recency weights (`UserHabitStore`)
-/// 3. Rich 6,300+ trigger offline bigram & punctuation lexicon (`LexiconStore`)
+/// Computes immediate post-commit next-word & punctuation predictions.
+/// Keeps the candidate bar cleanly EMPTY when nothing has been typed in the input field yet!
 public final class PredictionEngine {
     private let lexicon: LexiconStore
     private let habitStore: UserHabitStore
@@ -24,11 +22,13 @@ public final class PredictionEngine {
     ) -> [Candidate] {
         guard KeyboardSettings.shared.smartPredictionEnabled else { return [] }
 
-        let contextText = extractContext(committedToken: committedToken, documentBefore: documentContextBefore)
-        guard !contextText.isEmpty else {
-            return defaultStarterPredictions(mode: mode)
+        // Keep candidate bar cleanly blank when input box is empty (no unsolicited starter words!)
+        let docTrimmed = (documentContextBefore ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !docTrimmed.isEmpty else {
+            return []
         }
 
+        let contextText = String(docTrimmed.suffix(24))
         if mode == .english && isAsciiWordContext(contextText) {
             return predictEnglish(context: contextText, limit: limit)
         } else {
@@ -40,11 +40,10 @@ public final class PredictionEngine {
         var scoreMap: [String: Double] = [:]
 
         var lookupKeys: [(key: String, multiplier: Double)] = []
-        if let token = committedToken?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty {
+        if let token = committedToken?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty, context.hasSuffix(token) {
             lookupKeys.append((token, 1.40))
         }
-        let trimmed = context.trimmingCharacters(in: .whitespacesAndNewlines)
-        let chars = Array(trimmed)
+        let chars = Array(context)
         for length in [4, 3, 2, 1] where chars.count >= length {
             let suffix = String(chars.suffix(length))
             if !lookupKeys.contains(where: { $0.key == suffix }) {
@@ -60,10 +59,10 @@ public final class PredictionEngine {
                 scoreMap[nextText] = max(scoreMap[nextText] ?? 0, (48000.0 - Double(idx * 500)) * mult)
             }
 
-            // 1. Personal real-time learned bigrams (后天学习 — outranks static lexicon!)
+            // 1. Personal real-time learned bigrams (后天学习)
             let userNexts = habitStore.predictedNextTokens(after: key, isEnglish: false)
             for item in userNexts {
-                let boost = (12000.0 + item.score * 2.2) * mult
+                let boost = (14000.0 + item.score * 2.4) * mult
                 scoreMap[item.next] = max(scoreMap[item.next] ?? 0, boost)
             }
 
@@ -76,10 +75,7 @@ public final class PredictionEngine {
         }
 
         if let lastChar = chars.last.map({ String($0) }), chinesePunctuationSet.contains(lastChar) {
-            let starters = ["我", "你", "好的", "今天", "其实", "但是", "那", "可以", "真的", "哈哈"]
-            for (idx, word) in starters.enumerated() {
-                scoreMap[word] = max(scoreMap[word] ?? 0, Double(7000 - idx * 300))
-            }
+            return []
         } else {
             let fallbackPuncs: [(String, Double)] = [("，", 1800), ("。", 1500), ("？", 1100), ("！", 1000)]
             for (p, s) in fallbackPuncs {
@@ -100,27 +96,22 @@ public final class PredictionEngine {
     }
 
     private func predictEnglish(context: String, limit: Int) -> [Candidate] {
-        let tokens = context
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(whereSeparator: { $0.isWhitespace })
-        guard let lastRaw = tokens.last else {
-            return defaultStarterPredictions(mode: .english)
-        }
+        let tokens = context.split(whereSeparator: { $0.isWhitespace })
+        guard let lastRaw = tokens.last else { return [] }
         let lastWord = String(lastRaw).lowercased()
+
+        if let lastCh = lastWord.last.map({ String($0) }), englishPunctuationSet.contains(lastCh) {
+            return []
+        }
 
         var scoreMap: [String: Double] = [:]
 
-        // 0. Custom English bigram rules
         for (idx, nextText) in CustomConfigStore.shared.matchingCustomBigrams(forTrigger: lastWord, isEnglish: true).enumerated() {
             scoreMap[nextText] = max(scoreMap[nextText] ?? 0, 48000.0 - Double(idx * 500))
         }
-
-        // 1. Learned personal English bigrams
         for item in habitStore.predictedNextTokens(after: lastWord, isEnglish: true) {
-            scoreMap[item.next] = max(scoreMap[item.next] ?? 0, 12000.0 + item.score * 2.2)
+            scoreMap[item.next] = max(scoreMap[item.next] ?? 0, 14000.0 + item.score * 2.4)
         }
-
-        // 2. Built-in English bigrams
         for entry in lexicon.enBigramNexts(for: lastWord) {
             scoreMap[entry.next] = (scoreMap[entry.next] ?? 0) + Double(entry.weight)
         }
@@ -146,31 +137,8 @@ public final class PredictionEngine {
         }
     }
 
-    private func defaultStarterPredictions(mode: InputLanguageMode) -> [Candidate] {
-        let list: [String] = (mode == .chinese)
-            ? ["你好", "今天", "好的", "谢谢", "可以", "请问", "哈哈", "我在"]
-            : ["Hello", "Thanks", "I", "The", "How", "Please", "Good", "Yes"]
-        return list.enumerated().map { idx, text in
-            Candidate(
-                text: text,
-                consumedLength: 0,
-                source: .prediction,
-                score: Double(5000 - idx * 200),
-                appendsTrailingSpace: mode == .english && KeyboardSettings.shared.englishAutoSpaceEnabled
-            )
-        }
-    }
-
-    private func extractContext(committedToken: String?, documentBefore: String?) -> String {
-        if let doc = documentBefore, !doc.isEmpty {
-            return String(doc.suffix(24))
-        }
-        return committedToken ?? ""
-    }
-
     private func isAsciiWordContext(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let lastScalar = trimmed.unicodeScalars.last else { return false }
+        guard let lastScalar = text.unicodeScalars.last else { return false }
         return lastScalar.isASCII
     }
 }
