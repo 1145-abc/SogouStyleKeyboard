@@ -155,6 +155,7 @@ public final class HandwritingKeyboardView: UIView {
     }
 
     public func refreshThemeColors() {
+        canvasView.refreshThemeColors()
         for sub in subviews {
             if let btn = sub as? KeyCapButton { btn.refreshThemeColors() }
         }
@@ -172,27 +173,35 @@ public final class HandwritingKeyboardView: UIView {
         let totalH = bounds.height
         guard totalW > 0 && totalH > 0 else { return }
 
+        let isLandscape = totalW > 520
         let pad: CGFloat = 5
         let gap: CGFloat = 6
         let rightColW = floor((totalW - pad * 2 - gap) * 0.195)
         let leftAreaW = totalW - pad * 2 - gap - rightColW
 
-        let rowH = floor((totalH - pad * 2 - gap * 3) / 4.0)
+        let availableH = max(120, totalH - pad * 2)
+        let rawRowH = floor((availableH - gap * 3) / 4.0)
+        let maxFittingRowH = floor((availableH - 5.0 * 3.0) / 4.0)
+        let minRowH: CGFloat = isLandscape ? 30.0 : 41.0
+        let rowH = min(maxFittingRowH, min(48.0, max(minRowH, rawRowH)))
+        let vGap = max(5.0, min(11.0, floor((availableH - rowH * 4.0) / 3.0)))
+        let blockH = rowH * 4.0 + vGap * 3.0
+        let startY = pad + max(0, floor((availableH - blockH) * 0.5))
 
         // Right 4 stacked controls
         let rightX = totalW - pad - rightColW
         let rightButtons = [backspaceButton, clearButton, puncButton, returnButton]
         for (i, btn) in rightButtons.enumerated() {
-            let y = pad + CGFloat(i) * (rowH + gap)
+            let y = startY + CGFloat(i) * (rowH + vGap)
             btn.frame = CGRect(x: rightX, y: y, width: rightColW, height: rowH)
         }
 
         // Left writing canvas spans upper 3 rows
-        let canvasH = rowH * 3 + gap * 2
-        canvasView.frame = CGRect(x: pad, y: pad, width: leftAreaW, height: canvasH)
+        let canvasH = rowH * 3 + vGap * 2
+        canvasView.frame = CGRect(x: pad, y: startY, width: leftAreaW, height: canvasH)
 
         // Left bottom navigation row (Row 4)
-        let bottomY = pad + canvasH + gap
+        let bottomY = startY + canvasH + vGap
         let bottomUsableW = leftAreaW - gap * 4
         let ratios: [CGFloat] = [0.16, 0.18, 0.22, 0.25, 0.19]
         let bottomButtons = [symbolButton, numpadButton, backQwertyButton, spaceButton, undoButton]

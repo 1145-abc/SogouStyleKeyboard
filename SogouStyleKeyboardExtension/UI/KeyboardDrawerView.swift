@@ -96,6 +96,12 @@ public final class KeyboardDrawerView: UIView {
     }
 
     public func refreshState(isHandwritingPanel: Bool, isOverlayEnabled: Bool) {
+        backgroundColor = KeyboardTheme.panelOverlaySurface
+        subPanelContainer.backgroundColor = KeyboardTheme.panelOverlaySurface
+        subBackButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+        subTitleLabel.textColor = KeyboardTheme.mutedText
+        subHintLabel.textColor = KeyboardTheme.mutedText
+
         let cfg = CustomConfigStore.shared.config
         let scheme = KeyboardSettings.shared.pinyinScheme
         let fuzzy = KeyboardSettings.shared.fuzzyPinyinEnabled
@@ -207,7 +213,7 @@ public final class KeyboardDrawerView: UIView {
             subHintLabel.isHidden = true
             for (idx, entry) in items.enumerated() {
                 let rowView = UIView(frame: CGRect(x: pad, y: y, width: w - pad * 2, height: rowH))
-                rowView.backgroundColor = UIColor(white: 1.0, alpha: 0.10)
+                rowView.backgroundColor = KeyboardTheme.drawerTileFill
                 rowView.layer.cornerRadius = 9
 
                 let delW: CGFloat = 34
@@ -243,7 +249,7 @@ public final class KeyboardDrawerView: UIView {
                 let btn = UIButton(type: .custom)
                 btn.tag = idx
                 btn.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: rowH)
-                btn.backgroundColor = UIColor(white: 1.0, alpha: 0.10)
+                btn.backgroundColor = KeyboardTheme.drawerTileFill
                 btn.layer.cornerRadius = 9
                 btn.contentHorizontalAlignment = .left
                 btn.setTitle("   [\(entry.code)]  \(entry.text)", for: .normal)
@@ -341,13 +347,13 @@ private final class DrawerTileButton: UIControl {
         iconView.image = UIImage(systemName: iconName, withConfiguration: cfg)
         titleLabel.text = title
         if isActive {
-            cardView.backgroundColor = UIColor(white: 1.0, alpha: 0.22)
-            iconView.tintColor = .white
-            titleLabel.textColor = .white
+            cardView.backgroundColor = KeyboardTheme.keyAccentFill
+            iconView.tintColor = KeyboardTheme.keyAccentTextColor
+            titleLabel.textColor = KeyboardTheme.primaryText
         } else {
-            cardView.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
-            iconView.tintColor = UIColor(white: 0.90, alpha: 1.0)
-            titleLabel.textColor = UIColor(white: 0.72, alpha: 1.0)
+            cardView.backgroundColor = KeyboardTheme.drawerTileFill
+            iconView.tintColor = KeyboardTheme.primaryText
+            titleLabel.textColor = KeyboardTheme.mutedText
         }
     }
 

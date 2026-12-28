@@ -37,9 +37,9 @@ public final class CandidateBarView: UIView {
     }
 
     private func setupView() {
-        backgroundColor = KeyboardTheme.candidateBarBackground
+        backgroundColor = .clear
 
-        menuButton.tintColor = UIColor(white: 0.84, alpha: 0.92)
+        menuButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.85)
         menuButton.setImage(
             UIImage(systemName: "chevron.down.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
             for: .normal
@@ -58,20 +58,19 @@ public final class CandidateBarView: UIView {
         scrollView.alwaysBounceHorizontal = true
         addSubview(scrollView)
 
-        // UIButton(type: .custom) avoids UIKit's built-in .system title crossfade animation!
         for i in 0..<maxPooledButtons {
             let btn = UIButton(type: .custom)
             btn.tag = i
             btn.isHidden = true
             btn.adjustsImageWhenHighlighted = false
             btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
-            btn.setTitleColor(UIColor(white: 0.65, alpha: 1.0), for: .highlighted)
+            btn.setTitleColor(KeyboardTheme.mutedText, for: .highlighted)
             btn.addTarget(self, action: #selector(handleCandidateTap(_:)), for: .touchUpInside)
             scrollView.addSubview(btn)
             pooledButtons.append(btn)
         }
 
-        rightButton.tintColor = UIColor(white: 0.78, alpha: 0.88)
+        rightButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.75)
         rightButton.setImage(
             UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)),
             for: .normal
@@ -79,7 +78,7 @@ public final class CandidateBarView: UIView {
         rightButton.addTarget(self, action: #selector(handleRightTap), for: .touchUpInside)
         addSubview(rightButton)
 
-        bottomSeparator.backgroundColor = KeyboardTheme.separatorColor
+        bottomSeparator.backgroundColor = KeyboardTheme.separatorColor.withAlphaComponent(0.05)
         addSubview(bottomSeparator)
     }
 
@@ -87,7 +86,9 @@ public final class CandidateBarView: UIView {
         UIView.performWithoutAnimation {
             let cfg = CustomConfigStore.shared.config
             composingLabel.font = .systemFont(ofSize: max(10, min(16, cfg.composingFontSize)), weight: .regular)
-            composingLabel.textColor = KeyboardTheme.candidateAccent
+            composingLabel.textColor = KeyboardTheme.secondaryHintText
+            rightButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.75)
+            bottomSeparator.backgroundColor = KeyboardTheme.separatorColor.withAlphaComponent(0.05)
             setDrawerOpen(isDrawerOpen, overlayActive: isOverlayActive)
             applyCandidatesToPool()
             layoutPooledCandidateButtons()
@@ -115,7 +116,7 @@ public final class CandidateBarView: UIView {
             scrollView.frame = CGRect(x: leftW + 2, y: 0, width: w - leftW - rightW - 6, height: h - 1)
         }
 
-        bottomSeparator.frame = CGRect(x: 0, y: h - 0.5, width: w, height: 0.5)
+        bottomSeparator.frame = CGRect(x: 14, y: h - 0.5, width: max(0, w - 28), height: 0.5)
         layoutPooledCandidateButtons()
     }
 
@@ -128,7 +129,7 @@ public final class CandidateBarView: UIView {
                 UIImage(systemName: iconName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
                 for: .normal
             )
-            menuButton.tintColor = (open || overlayActive) ? KeyboardTheme.candidateAccent : UIColor(white: 0.84, alpha: 0.92)
+            menuButton.tintColor = (open || overlayActive) ? KeyboardTheme.candidateAccent : KeyboardTheme.primaryText.withAlphaComponent(0.82)
         }
     }
 
@@ -280,10 +281,15 @@ public final class ExpandedCandidatesOverlayView: UIView {
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(red: 0.09, green: 0.10, blue: 0.12, alpha: 0.96)
+        backgroundColor = KeyboardTheme.panelOverlaySurface
         scrollView.alwaysBounceVertical = true
         addSubview(scrollView)
         scrollView.addSubview(gridContainer)
+    }
+
+    public func refreshThemeColors() {
+        backgroundColor = KeyboardTheme.panelOverlaySurface
+        rebuildGrid()
     }
 
     public required init?(coder: NSCoder) {

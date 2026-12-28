@@ -7,10 +7,8 @@ public final class HandwritingCanvasView: UIView {
 
     public var isTransparentOverlayMode: Bool = false {
         didSet {
-            backgroundColor = isTransparentOverlayMode ? .clear : UIColor(white: 1.0, alpha: 0.05)
-            layer.borderWidth = isTransparentOverlayMode ? 0 : 0.6
+            refreshThemeColors()
             hintLabel.isHidden = isTransparentOverlayMode || !strokes.isEmpty
-            setNeedsDisplay()
         }
     }
 
@@ -57,10 +55,24 @@ public final class HandwritingCanvasView: UIView {
 
         hintLabel.text = "在此手写（支持单字 / 连写，停顿自动识别）"
         hintLabel.font = .systemFont(ofSize: 13.5, weight: .regular)
-        hintLabel.textColor = UIColor(white: 1.0, alpha: 0.28)
         hintLabel.textAlignment = .center
         hintLabel.isUserInteractionEnabled = false
         addSubview(hintLabel)
+        refreshThemeColors()
+    }
+
+    public func refreshThemeColors() {
+        let isDark = KeyboardTheme.effectiveIsDark
+        if isTransparentOverlayMode {
+            backgroundColor = .clear
+            layer.borderWidth = 0
+        } else {
+            backgroundColor = isDark ? UIColor(white: 1.0, alpha: 0.05) : UIColor(white: 1.0, alpha: 0.50)
+            layer.borderWidth = 0.6
+            layer.borderColor = (isDark ? UIColor(white: 1.0, alpha: 0.14) : UIColor(white: 0.0, alpha: 0.12)).cgColor
+        }
+        hintLabel.textColor = KeyboardTheme.mutedText.withAlphaComponent(0.65)
+        setNeedsDisplay()
     }
 
     public override func layoutSubviews() {
@@ -180,16 +192,22 @@ public final class HandwritingCanvasView: UIView {
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
 
+        let isDark = KeyboardTheme.effectiveIsDark
         if isTransparentOverlayMode {
-            // Subtle dark outer halo so strokes pop cleanly over the 26 keys
-            ctx.setStrokeColor(UIColor.black.withAlphaComponent(0.65).cgColor)
-            ctx.setFillColor(UIColor.black.withAlphaComponent(0.65).cgColor)
+            // Contrasting outer halo so strokes pop cleanly over either White Glass or Gray Glass keys
+            let haloColor = isDark
+                ? UIColor.black.withAlphaComponent(0.65)
+                : UIColor.white.withAlphaComponent(0.82)
+            ctx.setStrokeColor(haloColor.cgColor)
+            ctx.setFillColor(haloColor.cgColor)
             ctx.setLineWidth(8.5)
             for stroke in strokes { drawSmoothStroke(stroke, in: ctx) }
             if didCaptureAsInk && !activeStroke.isEmpty { drawSmoothStroke(activeStroke, in: ctx) }
         }
 
-        let inkColor = UIColor(white: 0.98, alpha: 0.96)
+        let inkColor = isDark
+            ? UIColor(white: 0.98, alpha: 0.96)
+            : UIColor(white: 0.08, alpha: 0.95)
         ctx.setStrokeColor(inkColor.cgColor)
         ctx.setFillColor(inkColor.cgColor)
         ctx.setLineWidth(isTransparentOverlayMode ? 5.2 : 5.5)
@@ -205,7 +223,10 @@ public final class HandwritingCanvasView: UIView {
 
     private func drawGuideGrid(in ctx: CGContext, rect: CGRect) {
         ctx.saveGState()
-        ctx.setStrokeColor(UIColor(white: 1.0, alpha: 0.08).cgColor)
+        let gridColor = KeyboardTheme.effectiveIsDark
+            ? UIColor(white: 1.0, alpha: 0.09)
+            : UIColor(white: 0.0, alpha: 0.10)
+        ctx.setStrokeColor(gridColor.cgColor)
         ctx.setLineWidth(0.8)
         ctx.setLineDash(phase: 0, lengths: [4, 4])
 

@@ -65,7 +65,7 @@ public final class NumpadKeyboardView: UIView {
         }
         for _ in 0..<(leftSymbols.count - 1) {
             let line = UIView()
-            line.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
+            line.backgroundColor = KeyboardTheme.separatorColor
             leftColumnContainer.addSubview(line)
             leftDividers.append(line)
         }
@@ -145,6 +145,8 @@ public final class NumpadKeyboardView: UIView {
 
     public func refreshThemeColors() {
         leftColumnContainer.backgroundColor = KeyboardTheme.keyFunctionFill
+        for btn in leftButtons { btn.refreshThemeColors() }
+        for line in leftDividers { line.backgroundColor = KeyboardTheme.separatorColor }
         for sub in subviews {
             if let btn = sub as? KeyCapButton { btn.refreshThemeColors() }
         }
@@ -162,14 +164,21 @@ public final class NumpadKeyboardView: UIView {
         let totalH = bounds.height
         guard totalW > 0 && totalH > 0 else { return }
 
-        let sidePad: CGFloat = 5
-        let topPad: CGFloat = 5
+        let isLandscape = totalW > 520
+        let sidePad: CGFloat = isLandscape ? 8 : 5
+        let topPad: CGFloat = isLandscape ? 4 : 5
         let bottomPad: CGFloat = 4
         let hGap: CGFloat = 6
-        let vGap: CGFloat = 7
 
         let usableW = totalW - sidePad * 2
-        let rowH = floor((totalH - topPad - bottomPad - vGap * 3) / 4.0)
+        let availableH = max(120, totalH - topPad - bottomPad)
+        let rawRowH = floor((availableH - 7.0 * 3.0) / 4.0)
+        let maxFittingRowH = floor((availableH - 5.0 * 3.0) / 4.0)
+        let minRowH: CGFloat = isLandscape ? 30.0 : 41.0
+        let rowH = min(maxFittingRowH, min(48.0, max(minRowH, rawRowH)))
+        let vGap = max(5.0, min(11.0, floor((availableH - rowH * 4.0) / 3.0)))
+        let blockH = rowH * 4.0 + vGap * 3.0
+        let startY = topPad + max(0, floor((availableH - blockH) * 0.5))
         let upperH = rowH * 3 + vGap * 2
 
         let sideColW = floor((usableW - hGap * 4) * 0.165)
@@ -177,7 +186,7 @@ public final class NumpadKeyboardView: UIView {
         let digitW = (midTotalW - hGap * 2) / 3.0
 
         // Unified left pill column (% - + ×)
-        leftColumnContainer.frame = CGRect(x: sidePad, y: topPad, width: sideColW, height: upperH)
+        leftColumnContainer.frame = CGRect(x: sidePad, y: startY, width: sideColW, height: upperH)
         let leftBtnH = upperH / CGFloat(leftButtons.count)
         for (i, btn) in leftButtons.enumerated() {
             btn.frame = CGRect(x: 0, y: CGFloat(i) * leftBtnH, width: sideColW, height: leftBtnH)
@@ -192,7 +201,7 @@ public final class NumpadKeyboardView: UIView {
             let row = i / 3
             let col = i % 3
             let x = midStartX + CGFloat(col) * (digitW + hGap)
-            let y = topPad + CGFloat(row) * (rowH + vGap)
+            let y = startY + CGFloat(row) * (rowH + vGap)
             btn.frame = CGRect(x: x, y: y, width: digitW, height: rowH)
         }
 
@@ -200,12 +209,12 @@ public final class NumpadKeyboardView: UIView {
         let rightX = totalW - sidePad - sideColW
         let rightButtons = [backspaceButton, dotButton, atButton]
         for (i, btn) in rightButtons.enumerated() {
-            let y = topPad + CGFloat(i) * (rowH + vGap)
+            let y = startY + CGFloat(i) * (rowH + vGap)
             btn.frame = CGRect(x: rightX, y: y, width: sideColW, height: rowH)
         }
 
         // Bottom row: 符 返回 0 空格 回车
-        let bottomY = topPad + upperH + vGap
+        let bottomY = startY + upperH + vGap
         let bottomUsableW = usableW - hGap * 4
         let ratios: [CGFloat] = [0.165, 0.220, 0.225, 0.225, 0.165]
         let bottomButtons = [symbolButton, backButton, zeroButton, spaceButton, returnButton]

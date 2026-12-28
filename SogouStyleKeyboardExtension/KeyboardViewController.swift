@@ -13,8 +13,7 @@ public final class KeyboardViewController: UIInputViewController {
     private let handwritingRecognizer = HandwritingRecognizer()
 
     private let rootContainer = UIView()
-    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterialDark))
-    private let darkTintView = UIView()
+    private let bodyContainer = UIView()
     private let candidateBar = CandidateBarView()
     private let qwertyView = QwertyKeyboardView()
     private let overlayHandwritingCanvas = HandwritingCanvasView()
@@ -24,7 +23,9 @@ public final class KeyboardViewController: UIInputViewController {
     private let drawerView = KeyboardDrawerView()
     private let expandedOverlay = ExpandedCandidatesOverlayView()
 
-    private var heightConstraint: NSLayoutConstraint?
+    private var candidateBarHeightConstraint: NSLayoutConstraint?
+    private var bodyHeightConstraint: NSLayoutConstraint?
+    private var lastLaidOutSize: CGSize = .zero
     private var panelMode: PanelMode = .qwerty
     private var shiftState: ShiftState = .lowercase
     private var isCandidatesExpanded: Bool = false
@@ -50,6 +51,7 @@ public final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         inputView?.allowsSelfSizing = true
         ClipboardHistoryStore.shared.captureSystemPasteboardIfNeeded(hasFullAccess: hasFullAccess)
+        updateSystemAppearanceMode()
         reloadCustomization()
         refreshReturnKeyAppearance()
         if !engine.isComposing && activeHandwritingCandidates.isEmpty {
@@ -60,29 +62,36 @@ public final class KeyboardViewController: UIInputViewController {
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let bounds = rootContainer.bounds
-        guard bounds.width > 0 && bounds.height > 0 else { return }
+        let curSize = view.bounds.size
+        guard curSize.width > 0 && curSize.height > 0 else { return }
+        if curSize != lastLaidOutSize {
+            lastLaidOutSize = curSize
+            qwertyView.setNeedsLayout()
+            numpadView.setNeedsLayout()
+            symbolView.setNeedsLayout()
+            handwritingView.setNeedsLayout()
+            candidateBar.setNeedsLayout()
+            drawerView.setNeedsLayout()
+        }
+    }
 
-        blurView.frame = view.bounds
-        darkTintView.frame = view.bounds
-
-        let barH = KeyboardTheme.candidateBarHeight
-        // Keep exact 4-row height consistent across WeChat, Spotlight, and all host apps (fixes squished keys!)
-        let bodyH = max(196, bounds.height - barH)
-        let bodyFrame = CGRect(x: 0, y: barH, width: bounds.width, height: bodyH)
-
-        candidateBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: barH)
-        qwertyView.frame = bodyFrame
-        overlayHandwritingCanvas.frame = bodyFrame
-        numpadView.frame = bodyFrame
-        handwritingView.frame = bodyFrame
-        drawerView.frame = bodyFrame
-        expandedOverlay.frame = bodyFrame
-        symbolView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: barH + bodyH)
+    public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        let styleChanged = previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle
+        let sizeChanged = previousTraitCollection?.verticalSizeClass != traitCollection.verticalSizeClass
+        if styleChanged || sizeChanged {
+            updateSystemAppearanceMode()
+            reloadCustomization()
+        }
     }
 
     public override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        let prevDark = KeyboardTheme.systemIsDark
+        updateSystemAppearanceMode()
+        if prevDark != KeyboardTheme.systemIsDark {
+            reloadCustomization()
+        }
         refreshReturnKeyAppearance()
         if !engine.isComposing && activeHandwritingCandidates.isEmpty {
             let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
@@ -90,54 +99,97 @@ public final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// Follows both the host app's `keyboardAppearance` (.dark/.light) and iOS system Dark Mode!
+    private func updateSystemAppearanceMode() {
+        let kbAppearance = textDocumentProxy.keyboardAppearance ?? .default
+        switch kbAppearance {
+        case .dark:
+            KeyboardTheme.systemIsDark = true
+        case .light:
+            KeyboardTheme.systemIsDark = false
+        default:
+            KeyboardTheme.systemIsDark = (traitCollection.userInterfaceStyle == .dark)
+        }
+    }
+
     // MARK: - Setup & Customization Reload
 
     private func setupHierarchy() {
+        // Pure transparent background: lets iOS 15-27 native Liquid Glass / frosted keyboard surface
+        // shine directly through with ZERO fake double-blur seam or misaligned box!
         view.backgroundColor = .clear
         inputView?.allowsSelfSizing = true
 
-        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(blurView)
-
-        darkTintView.backgroundColor = KeyboardTheme.backgroundOverlay
-        darkTintView.isUserInteractionEnabled = false
-        view.addSubview(darkTintView)
-
-        // Pin a dedicated rootContainer with explicit height constraint (Apple-recommended pattern
-        // so WeChat & Spotlight never squish keyboard row aspect ratio!)
         rootContainer.translatesAutoresizingMaskIntoConstraints = false
         rootContainer.backgroundColor = .clear
         view.addSubview(rootContainer)
 
-        let initialHeight = KeyboardTheme.candidateBarHeight + CustomConfigStore.shared.config.heightPreset.rowsHeight
-        let hc = rootContainer.heightAnchor.constraint(equalToConstant: initialHeight)
-        hc.priority = UILayoutPriority(999)
-        heightConstraint = hc
+        candidateBar.translatesAutoresizingMaskIntoConstraints = false
+        bodyContainer.translatesAutoresizingMaskIntoConstraints = false
+        bodyContainer.backgroundColor = .clear
+        rootContainer.addSubview(candidateBar)
+        rootContainer.addSubview(bodyContainer)
+
+        let barH = KeyboardTheme.candidateBarHeight
+        let bodyH = currentTargetBodyHeight()
+        let barHC = candidateBar.heightAnchor.constraint(equalToConstant: barH)
+        barHC.priority = UILayoutPriority(999)
+        let bodyHC = bodyContainer.heightAnchor.constraint(equalToConstant: bodyH)
+        bodyHC.priority = UILayoutPriority(998)
+        candidateBarHeightConstraint = barHC
+        bodyHeightConstraint = bodyHC
 
         NSLayoutConstraint.activate([
             rootContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             rootContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             rootContainer.topAnchor.constraint(equalTo: view.topAnchor),
             rootContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            hc
+
+            candidateBar.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            candidateBar.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            candidateBar.topAnchor.constraint(equalTo: rootContainer.topAnchor),
+            barHC,
+
+            bodyContainer.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
+            bodyContainer.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
+            bodyContainer.topAnchor.constraint(equalTo: candidateBar.bottomAnchor),
+            bodyContainer.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
+            bodyHC
         ])
 
-        rootContainer.addSubview(candidateBar)
-        rootContainer.addSubview(qwertyView)
+        func pinFull(_ child: UIView, inside parent: UIView) {
+            child.translatesAutoresizingMaskIntoConstraints = false
+            parent.addSubview(child)
+            NSLayoutConstraint.activate([
+                child.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
+                child.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
+                child.topAnchor.constraint(equalTo: parent.topAnchor),
+                child.bottomAnchor.constraint(equalTo: parent.bottomAnchor)
+            ])
+        }
+
+        pinFull(qwertyView, inside: bodyContainer)
 
         overlayHandwritingCanvas.isTransparentOverlayMode = true
         overlayHandwritingCanvas.isHidden = true
-        rootContainer.addSubview(overlayHandwritingCanvas)
+        pinFull(overlayHandwritingCanvas, inside: bodyContainer)
 
-        rootContainer.addSubview(numpadView)
-        rootContainer.addSubview(handwritingView)
-        rootContainer.addSubview(symbolView)
+        pinFull(numpadView, inside: bodyContainer)
+        pinFull(handwritingView, inside: bodyContainer)
+        pinFull(symbolView, inside: rootContainer)
 
         drawerView.isHidden = true
-        rootContainer.addSubview(drawerView)
+        pinFull(drawerView, inside: bodyContainer)
 
         expandedOverlay.isHidden = true
-        rootContainer.addSubview(expandedOverlay)
+        pinFull(expandedOverlay, inside: bodyContainer)
+    }
+
+    private func currentTargetBodyHeight() -> CGFloat {
+        if traitCollection.verticalSizeClass == .compact {
+            return 156
+        }
+        return CustomConfigStore.shared.config.heightPreset.rowsHeight
     }
 
     private func reloadCustomization() {
@@ -148,13 +200,23 @@ public final class KeyboardViewController: UIInputViewController {
         numpadView.refreshThemeColors()
         symbolView.refreshThemeColors()
         handwritingView.refreshThemeColors()
+        overlayHandwritingCanvas.refreshThemeColors()
         candidateBar.applyThemeAndTypography()
-        darkTintView.backgroundColor = KeyboardTheme.backgroundOverlay
+        expandedOverlay.refreshThemeColors()
 
-        let targetHeight = KeyboardTheme.candidateBarHeight + cfg.heightPreset.rowsHeight
-        if heightConstraint?.constant != targetHeight {
-            heightConstraint?.constant = targetHeight
-            view.setNeedsLayout()
+        let barH = KeyboardTheme.candidateBarHeight
+        let bodyH = currentTargetBodyHeight()
+        var heightChanged = false
+        if candidateBarHeightConstraint?.constant != barH {
+            candidateBarHeightConstraint?.constant = barH
+            heightChanged = true
+        }
+        if bodyHeightConstraint?.constant != bodyH {
+            bodyHeightConstraint?.constant = bodyH
+            heightChanged = true
+        }
+        if heightChanged {
+            view.setNeedsUpdateConstraints()
         }
         drawerView.refreshState(
             isHandwritingPanel: panelMode == .handwriting,

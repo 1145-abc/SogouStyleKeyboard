@@ -132,26 +132,26 @@ public struct CustomBigramEntry: Codable, Equatable {
 }
 
 public enum KeyboardColorScheme: String, CaseIterable, Codable {
-    case allGray = "allGray"
+    case autoGlass = "autoGlass"
+    case lightGlass = "lightGlass"
+    case darkGlass = "darkGlass"
     case sogouOrange = "sogouOrange"
-    case pureDark = "pureDark"
-    case iosBlue = "iosBlue"
 
     public var displayName: String {
         switch self {
-        case .allGray: return "极简全灰"
+        case .autoGlass: return "自动玻璃(白/灰)"
+        case .lightGlass: return "透明白玻璃"
+        case .darkGlass: return "透明灰玻璃"
         case .sogouOrange: return "搜狗暖橙"
-        case .pureDark: return "深邃纯黑"
-        case .iosBlue: return "苹果清爽蓝"
         }
     }
 
     public var shortName: String {
         switch self {
-        case .allGray: return "全灰"
+        case .autoGlass: return "自动"
+        case .lightGlass: return "白玻璃"
+        case .darkGlass: return "灰玻璃"
         case .sogouOrange: return "暖橙"
-        case .pureDark: return "纯黑"
-        case .iosBlue: return "蓝调"
         }
     }
 }
@@ -298,7 +298,7 @@ public struct KeyboardCustomConfig: Codable, Equatable {
             swipeThreshold: 13.0,
             longPressDuration: 0.24,
             heightPreset: .standard,
-            colorScheme: .allGray,
+            colorScheme: .autoGlass,
             candidateFontSize: 19.0,
             composingFontSize: 12.0,
             candidateBarHeight: 46.0,

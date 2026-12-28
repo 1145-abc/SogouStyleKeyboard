@@ -97,15 +97,15 @@ private final class ReusableKeyCalloutView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         shapeLayer.path = path.cgPath
-        shapeLayer.fillColor = UIColor(red: 0.36, green: 0.37, blue: 0.40, alpha: 0.98).cgColor
-        shapeLayer.strokeColor = UIColor(white: 1.0, alpha: 0.12).cgColor
+        shapeLayer.fillColor = KeyboardTheme.calloutFill.cgColor
+        shapeLayer.strokeColor = KeyboardTheme.calloutBorder.cgColor
         shapeLayer.lineWidth = 0.6
         CATransaction.commit()
 
         textLabel.frame = CGRect(x: hLeft + 4, y: 2, width: headW - 8, height: headH - 2)
         textLabel.text = text
         textLabel.font = .systemFont(ofSize: text.count > 1 ? 20 : 32, weight: .regular)
-        textLabel.textColor = accented ? KeyboardTheme.secondaryHintActive : .white
+        textLabel.textColor = accented ? KeyboardTheme.secondaryHintActive : KeyboardTheme.calloutText
 
         if superview !== hostView {
             hostView.addSubview(self)
@@ -349,7 +349,7 @@ public final class KeyCapButton: UIControl {
             layer.shadowOpacity = 0
             layer.shadowPath = nil
         } else {
-            layer.shadowOpacity = 0.22
+            layer.shadowOpacity = KeyboardTheme.keyShadowOpacity
             layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
         }
         iconView.frame = bounds
@@ -414,16 +414,18 @@ public final class KeyCapButton: UIControl {
         }
 
         backgroundColor = fill
+        layer.shadowOpacity = (keyStyle == .borderless) ? 0 : KeyboardTheme.keyShadowOpacity
         hintLabel.textColor = (activeGesture == .swipeUp || activeGesture == .longPressCard)
             ? KeyboardTheme.secondaryHintActive
             : KeyboardTheme.secondaryHintText
         bottomHintLabel.textColor = (activeGesture == .swipeDown)
             ? KeyboardTheme.secondaryHintActive
             : KeyboardTheme.mutedText
+        let activeForeground = (keyStyle == .accent) ? KeyboardTheme.keyAccentTextColor : KeyboardTheme.primaryText
         if primaryAttributedTitle == nil {
-            primaryLabel.textColor = (activeGesture != .primary) ? KeyboardTheme.mutedText : KeyboardTheme.primaryText
+            primaryLabel.textColor = (activeGesture != .primary) ? KeyboardTheme.mutedText : activeForeground
         }
-        iconView.tintColor = KeyboardTheme.primaryText
+        iconView.tintColor = activeForeground
     }
 
     // MARK: - Touch Handling
@@ -771,10 +773,10 @@ public final class KeyCapButton: UIControl {
         for (idx, lbl) in cardItemLabels.enumerated() {
             if idx == selectedCardIndex {
                 lbl.backgroundColor = KeyboardTheme.popupCardHighlightFill
-                lbl.textColor = .white
+                lbl.textColor = KeyboardTheme.popupCardSelectedText
             } else {
                 lbl.backgroundColor = .clear
-                lbl.textColor = UIColor(white: 0.84, alpha: 0.92)
+                lbl.textColor = KeyboardTheme.primaryText.withAlphaComponent(0.82)
             }
         }
     }

@@ -321,9 +321,18 @@ public final class SymbolKeyboardView: UIView {
     }
 
     public func refreshThemeColors() {
+        morePanel.backgroundColor = KeyboardTheme.panelOverlaySurface
+        moreSidebar.backgroundColor = KeyboardTheme.separatorColor
+        moreBottomBar.backgroundColor = KeyboardTheme.separatorColor
+        moreBackButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+        moreBackspaceButton.refreshThemeColors()
+        updateLockIcon()
+        updateMoreCategoryTabs()
         for sub in compactContainer.subviews {
             if let btn = sub as? KeyCapButton { btn.refreshThemeColors() }
         }
+        refreshWidthModeLabels()
+        if isShowingMorePanel { rebuildMoreSymbolGrid() }
     }
 
     public func updateReturnKey(type: UIReturnKeyType) {
@@ -384,8 +393,8 @@ public final class SymbolKeyboardView: UIView {
     private func updateMoreCategoryTabs() {
         for btn in moreSidebarButtons {
             let selected = (btn.tag == selectedCategory.rawValue)
-            btn.backgroundColor = selected ? UIColor(white: 1.0, alpha: 0.12) : .clear
-            btn.setTitleColor(selected ? .white : KeyboardTheme.mutedText, for: .normal)
+            btn.backgroundColor = selected ? KeyboardTheme.keyNormalFill : .clear
+            btn.setTitleColor(selected ? KeyboardTheme.primaryText : KeyboardTheme.mutedText, for: .normal)
             btn.titleLabel?.font = .systemFont(ofSize: 15, weight: selected ? .medium : .regular)
         }
     }
@@ -479,8 +488,9 @@ public final class SymbolKeyboardView: UIView {
 
         let usableW = totalW - sidePad * 2
         let topStripH: CGFloat = 38
-        let remainingH = totalH - topPad - bottomPad - topStripH - vGap * 4
-        let rowH = floor(remainingH / 4.0)
+        let remainingH = max(176, totalH - topPad - bottomPad - topStripH - vGap)
+        let rowH = min(47.0, max(40.0, floor((remainingH - vGap * 3) / 4.0)))
+        let rowGap = max(5.0, min(10.0, floor((remainingH - rowH * 4.0) / 3.0)))
 
         // Borderless floating top strip (% & 、 …… 「 」 \ ×)
         let stripKeyW = usableW / CGFloat(topStripButtons.count)
@@ -496,7 +506,7 @@ public final class SymbolKeyboardView: UIView {
         }
 
         // Row 2 (~ / : ; ( ) @ “ ”)
-        let r2Y = r1Y + rowH + vGap
+        let r2Y = r1Y + rowH + rowGap
         let r2Inset = floor((r1KeyW + hGap) * 0.45)
         let r2UsableW = usableW - r2Inset * 2
         let r2KeyW = (r2UsableW - hGap * 8) / 9.0
@@ -505,7 +515,7 @@ public final class SymbolKeyboardView: UIView {
         }
 
         // Row 3 (更多 | - _ # ? ! ， 。 | ⌫)
-        let r3Y = r2Y + rowH + vGap
+        let r3Y = r2Y + rowH + rowGap
         let sideFuncW = floor(r1KeyW * 1.38)
         let sideGap: CGFloat = 6.5
         moreButton.frame = CGRect(x: sidePad, y: r3Y, width: sideFuncW, height: rowH)
@@ -519,7 +529,7 @@ public final class SymbolKeyboardView: UIView {
         }
 
         // Row 4 (ABC | 123 | . | 空格 | 全/半 | 回车)
-        let r4Y = r3Y + rowH + vGap
+        let r4Y = r3Y + rowH + rowGap
         let r4UsableW = usableW - hGap * 5
         let ratios: [CGFloat] = [0.125, 0.120, 0.105, 0.310, 0.140, 0.200]
         let r4Buttons = [abcButton, numpadButton, dotButton, spaceButton, widthModeButton, returnButton]

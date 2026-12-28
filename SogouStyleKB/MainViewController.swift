@@ -141,7 +141,7 @@ final class MainViewController: UIViewController {
         let colorSeg = UISegmentedControl(items: KeyboardColorScheme.allCases.map { $0.shortName })
         colorSeg.selectedSegmentIndex = KeyboardColorScheme.allCases.firstIndex(of: cfg.colorScheme) ?? 0
         colorSeg.addTarget(self, action: #selector(colorSchemeChanged(_:)), for: .valueChanged)
-        feelCard.addArrangedSubview(makeLabeledField("界面配色（默认极简全灰）", field: colorSeg))
+        feelCard.addArrangedSubview(makeLabeledField("界面配色（默认透明白/灰玻璃，自动跟随深浅模式）", field: colorSeg))
 
         let heightSeg = UISegmentedControl(items: KeyboardHeightPreset.allCases.map { $0.displayName })
         heightSeg.selectedSegmentIndex = KeyboardHeightPreset.allCases.firstIndex(of: cfg.heightPreset) ?? 1

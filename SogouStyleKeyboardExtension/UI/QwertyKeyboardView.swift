@@ -223,6 +223,11 @@ public final class QwertyKeyboardView: UIView {
                 btn.refreshThemeColors()
             }
         }
+        updateLanguageAppearance(
+            mode: currentLanguageMode,
+            shiftState: currentShiftState,
+            isComposing: isComposingPinyin
+        )
     }
 
     public func applyCustomConfig(_ config: KeyboardCustomConfig) {
@@ -406,17 +411,23 @@ public final class QwertyKeyboardView: UIView {
         let totalH = bounds.height
         guard totalW > 0 && totalH > 0 else { return }
 
-        let sidePad: CGFloat = 4
-        let topPad: CGFloat = 5
+        let isLandscape = totalW > 520
+        let sidePad: CGFloat = isLandscape ? 8 : 4
+        let topPad: CGFloat = isLandscape ? 4 : 6
         let bottomPad: CGFloat = 4
         let hGap = KeyboardTheme.keyHorizontalGap
-        let vGap = KeyboardTheme.keyVerticalGap
-
-        let rowH = floor((totalH - topPad - bottomPad - vGap * 3) / 4.0)
+        let availableH = max(120, totalH - topPad - bottomPad)
+        // Lock key height into native ergonomic proportion [41..48pt] in portrait, never clipping Row 4
+        let rawRowH = floor((availableH - 9.0 * 3.0) / 4.0)
+        let maxFittingRowH = floor((availableH - 5.0 * 3.0) / 4.0)
+        let minRowH: CGFloat = isLandscape ? 30.0 : 41.0
+        let rowH = min(maxFittingRowH, min(48.0, max(minRowH, rawRowH)))
+        let vGap = max(5.0, min(11.0, floor((availableH - rowH * 4.0) / 3.0)))
+        let blockH = rowH * 4.0 + vGap * 3.0
         let usableW = totalW - sidePad * 2
 
         // Row 1: 10 equal keys
-        let r1Y = topPad
+        let r1Y = topPad + max(0, floor((availableH - blockH) * 0.5))
         let r1KeyW = (usableW - hGap * 9) / 10.0
         for (i, btn) in row1Buttons.enumerated() {
             let x = sidePad + CGFloat(i) * (r1KeyW + hGap)
