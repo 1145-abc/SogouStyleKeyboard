@@ -169,10 +169,10 @@ public final class LexiconStore {
 
     private func loadBigrams(resourceName: String, bundle: Bundle, into target: inout [String: [BigramEntry]]) {
         guard let content = readResource(resourceName, ext: "tsv", bundle: bundle) else { return }
-        content.enumerateLines { line, _ in
-            guard !line.isEmpty else { return }
+        for line in content.split(whereSeparator: \.isNewline) {
+            guard !line.isEmpty else { continue }
             let parts = line.split(separator: "\t")
-            guard parts.count >= 3, let weight = Int(parts[2]) else { return }
+            guard parts.count >= 3, let weight = Int(parts[2]) else { continue }
             let prev = String(parts[0])
             let next = String(parts[1])
             target[prev, default: []].append(BigramEntry(next: next, weight: weight))
