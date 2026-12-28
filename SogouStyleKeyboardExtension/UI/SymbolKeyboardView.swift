@@ -20,6 +20,7 @@ public final class SymbolKeyboardView: UIView {
         case common = 0
         case chinese
         case english
+        case math
         case internet
 
         var title: String {
@@ -27,6 +28,7 @@ public final class SymbolKeyboardView: UIView {
             case .common: return "常用"
             case .chinese: return "中文"
             case .english: return "英文"
+            case .math: return "数学"
             case .internet: return "网络"
             }
         }
@@ -65,6 +67,28 @@ public final class SymbolKeyboardView: UIView {
                     "*", "/", "\\", "|",
                     "~", "`", "@", "#",
                     "$", "%", "^", "&"
+                ]
+            case .math:
+                return [
+                    "+", "-", "×", "÷",
+                    "=", "≠", "≈", "≡",
+                    "≤", "≥", "<", ">",
+                    "±", "∓", "∞", "∝",
+                    "√", "∛", "²", "³",
+                    "ⁿ", "⁻¹", "½", "⅓",
+                    "¼", "⅔", "¾", "‰",
+                    "∑", "∏", "∫", "∬",
+                    "∮", "∂", "∇", "∆",
+                    "∈", "∉", "⊂", "⊃",
+                    "⊆", "⊇", "∪", "∩",
+                    "∅", "∀", "∃", "¬",
+                    "∧", "∨", "⇒", "⇔",
+                    "∴", "∵", "∠", "⊥",
+                    "∥", "≅", "∼", "°",
+                    "′", "″", "π", "θ",
+                    "α", "β", "γ", "δ",
+                    "ε", "λ", "μ", "σ",
+                    "φ", "ω", "→", "↔"
                 ]
             case .internet:
                 return [

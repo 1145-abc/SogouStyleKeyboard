@@ -60,6 +60,7 @@ public final class KeyboardViewController: UIInputViewController {
         refreshReturnKeyAppearance()
         let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
         cachedDocContext = String(ctx.suffix(36))
+        applyEnglishAutoCapitalizationIfNeeded()
         if !engine.isComposing && activeHandwritingCandidates.isEmpty {
             let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
@@ -105,10 +106,44 @@ public final class KeyboardViewController: UIInputViewController {
         refreshReturnKeyAppearance()
         let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
         cachedDocContext = String(ctx.suffix(36))
+        applyEnglishAutoCapitalizationIfNeeded()
         if !engine.isComposing && activeHandwritingCandidates.isEmpty {
             let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         }
+    }
+
+    /// English Auto-Capitalization: automatically enables Shift at the start of an input field
+    /// and immediately after sentence-ending punctuation (`.`, `!`, `?`, `。`, `！`, `？`, `\n`).
+    private func applyEnglishAutoCapitalizationIfNeeded() {
+        guard engine.languageMode == .english, !engine.isComposing, shiftState != .capsLocked else { return }
+        let autoCapType = textDocumentProxy.autocapitalizationType ?? .sentences
+        switch autoCapType {
+        case .none:
+            shiftState = .lowercase
+        case .allCharacters:
+            shiftState = .shifted
+        case .words:
+            if cachedDocContext.isEmpty || cachedDocContext.last?.isWhitespace == true {
+                shiftState = .shifted
+            } else {
+                shiftState = .lowercase
+            }
+        case .sentences:
+            shiftState = shouldAutoCapitalizeSentence(cachedDocContext) ? .shifted : .lowercase
+        @unknown default:
+            shiftState = shouldAutoCapitalizeSentence(cachedDocContext) ? .shifted : .lowercase
+        }
+    }
+
+    private func shouldAutoCapitalizeSentence(_ context: String) -> Bool {
+        // Trim only horizontal spaces/tabs so trailing newline still triggers capitalization
+        var trimmed = context
+        while let last = trimmed.last, last == " " || last == "\t" {
+            trimmed.removeLast()
+        }
+        guard let last = trimmed.last else { return true } // Start of empty input field!
+        return last == "." || last == "!" || last == "?" || last == "。" || last == "！" || last == "？" || last == "\n"
     }
 
     private func insertTextFast(_ text: String) {
@@ -717,6 +752,18 @@ public final class KeyboardViewController: UIInputViewController {
         if !activeHandwritingCandidates.isEmpty {
             clearAllHandwritingState()
         }
+        // In Chinese mode (when not composing pinyin), tapping Shift lets you directly input uppercase English letters!
+        // Single Shift = 1 uppercase letter then auto-reset; Double-tap CapsLock = continuous uppercase letters (e.g. API/GPT).
+        if engine.languageMode == .chinese && !engine.isComposing && shiftState != .lowercase {
+            let upper = letter.uppercased()
+            insertTextFast(upper)
+            if shiftState == .shifted {
+                shiftState = .lowercase
+            }
+            let snap = engine.notifyDirectInsertion(upper, documentContextBefore: cachedDocContext)
+            applySnapshot(snap)
+            return
+        }
         let snap = engine.appendCharacter(letter)
         if engine.languageMode == .english && shiftState == .shifted {
             shiftState = .lowercase
@@ -763,9 +810,11 @@ public final class KeyboardViewController: UIInputViewController {
         }
         if engine.isComposing {
             let snap = engine.deleteBackwardFromComposing(documentContextBefore: cachedDocContext)
+            applyEnglishAutoCapitalizationIfNeeded()
             applySnapshot(snap)
         } else {
             deleteBackwardFast()
+            applyEnglishAutoCapitalizationIfNeeded()
             let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         }
@@ -894,6 +943,7 @@ public final class KeyboardViewController: UIInputViewController {
             commitCandidate(first)
         } else {
             insertTextFast(" ")
+            applyEnglishAutoCapitalizationIfNeeded()
             let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         }
@@ -907,9 +957,11 @@ public final class KeyboardViewController: UIInputViewController {
             if !raw.isEmpty {
                 insertTextFast(raw)
             }
+            applyEnglishAutoCapitalizationIfNeeded()
             applySnapshot(snap)
         } else {
             insertTextFast("\n")
+            applyEnglishAutoCapitalizationIfNeeded()
             let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
         }
@@ -922,6 +974,7 @@ public final class KeyboardViewController: UIInputViewController {
             commitTopIfComposing()
         }
         insertTextFast(symbol)
+        applyEnglishAutoCapitalizationIfNeeded()
         let snap = engine.notifyDirectInsertion(symbol, documentContextBefore: cachedDocContext)
         applySnapshot(snap)
     }
@@ -931,19 +984,17 @@ public final class KeyboardViewController: UIInputViewController {
             clearAllHandwritingState()
         }
         if engine.isComposing {
-            let (raw, _) = engine.commitRawComposing(
-                documentContextBefore: textDocumentProxy.documentContextBeforeInput
-            )
+            let (raw, _) = engine.commitRawComposing(documentContextBefore: cachedDocContext)
             if !raw.isEmpty {
-                textDocumentProxy.insertText(raw)
+                insertTextFast(raw)
             }
         }
         let nextMode: InputLanguageMode = (engine.languageMode == .chinese) ? .english : .chinese
         shiftState = .lowercase
-        let snap = engine.setLanguageMode(
-            nextMode,
-            documentContextBefore: textDocumentProxy.documentContextBeforeInput
-        )
+        let ctx = textDocumentProxy.documentContextBeforeInput ?? cachedDocContext
+        cachedDocContext = String(ctx.suffix(36))
+        let snap = engine.setLanguageMode(nextMode, documentContextBefore: cachedDocContext)
+        applyEnglishAutoCapitalizationIfNeeded()
         applySnapshot(snap)
     }
 
@@ -957,6 +1008,7 @@ public final class KeyboardViewController: UIInputViewController {
         if candidate.source == .handwriting {
             clearAllHandwritingState()
             insertTextFast(candidate.text)
+            applyEnglishAutoCapitalizationIfNeeded()
             let snap = engine.notifyDirectInsertion(candidate.text, documentContextBefore: cachedDocContext)
             applySnapshot(snap)
             return
@@ -966,6 +1018,7 @@ public final class KeyboardViewController: UIInputViewController {
         if !textToInsert.isEmpty {
             insertTextFast(textToInsert)
         }
+        applyEnglishAutoCapitalizationIfNeeded()
         applySnapshot(snap)
     }
 }

@@ -607,7 +607,7 @@ public final class QwertyKeyboardView: UIView {
         btn.onTap = { [weak self] in
             guard let self = self else { return }
             let output: String
-            if self.currentLanguageMode == .english {
+            if self.currentLanguageMode == .english || self.currentShiftState != .lowercase {
                 output = (self.currentShiftState == .lowercase) ? spec.letter : spec.letter.uppercased()
             } else {
                 output = spec.letter

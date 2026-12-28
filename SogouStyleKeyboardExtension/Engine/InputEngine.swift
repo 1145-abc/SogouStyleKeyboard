@@ -14,6 +14,34 @@ public struct EngineSnapshot {
 /// - Semantic Emoji & Symbol injection (`笑 -> 😂😄`, `百分比 -> %`)
 /// - Real-time auto-compounding & bigram self-learning
 public final class InputEngine {
+    /// High-frequency everyday character priority for single-consonant & digraph initials
+    /// (fixes alphabetical bias so `l -> 了`, `d -> 的`, `w -> 我`, `n -> 你`, `s -> 是`, `z -> 在`, `c -> 吃`, `b -> 不`!).
+    private static let singleInitialTopChars: [String: [String]] = [
+        "b": ["不", "把", "吧", "别", "被", "本", "比", "边", "变", "帮"],
+        "c": ["吃", "从", "才", "错", "出", "成", "长", "次", "词", "差"],
+        "d": ["的", "到", "大", "都", "对", "得", "但", "点", "等", "多"],
+        "f": ["发", "放", "分", "方", "饭", "风", "非", "费", "服", "复"],
+        "g": ["个", "给", "过", "跟", "高", "感", "干", "刚", "关", "国"],
+        "h": ["好", "和", "还", "会", "很", "后", "话", "回", "哈", "喝"],
+        "j": ["就", "进", "见", "觉", "叫", "加", "几", "家", "经", "机"],
+        "k": ["看", "可", "快", "开", "块", "靠", "课", "客", "考", "口"],
+        "l": ["了", "来", "里", "两", "老", "拉", "啦", "路", "离", "领"],
+        "m": ["没", "吗", "们", "买", "慢", "忙", "嘛", "么", "明", "面"],
+        "n": ["你", "那", "能", "呢", "年", "拿", "哪", "难", "女", "内"],
+        "p": ["怕", "跑", "朋", "排", "拍", "旁", "胖", "陪", "碰", "拼"],
+        "q": ["去", "请", "起", "前", "全", "钱", "气", "情", "却", "确"],
+        "r": ["人", "让", "然", "如", "日", "认", "肉", "容", "热", "仍"],
+        "s": ["是", "说", "上", "时", "什", "所", "三", "事", "水", "送"],
+        "t": ["他", "她", "太", "它", "天", "头", "听", "同", "条", "挺"],
+        "w": ["我", "为", "问", "完", "玩", "无", "万", "外", "晚", "网"],
+        "x": ["想", "笑", "下", "小", "写", "谢", "先", "新", "行", "心"],
+        "y": ["一", "有", "也", "要", "用", "又", "以", "已", "样", "意"],
+        "z": ["在", "这", "中", "做", "再", "只", "自", "走", "找", "真"],
+        "ch": ["吃", "出", "成", "长", "车", "常", "差", "穿", "错", "场"],
+        "sh": ["是", "说", "上", "时", "什", "手", "少", "谁", "水", "事"],
+        "zh": ["这", "中", "知", "只", "真", "找", "着", "走", "住", "做"]
+    ]
+
     private let lexicon: LexiconStore
     private let segmenter: PinyinSegmenter
     private let habitStore: UserHabitStore
@@ -608,6 +636,20 @@ public final class InputEngine {
         // 3. Single-character candidates for the first syllable
         let firstSyllable = syllables[0]
         let firstConsumed = cumLens.first ?? totalRawLen
+        // High-frequency priority for consonant initials (`l -> 了`, `d -> 的`, `w -> 我`, `n -> 你`, `s -> 是`...)
+        if !lexicon.validSyllables.contains(firstSyllable),
+           let priorityChars = Self.singleInitialTopChars[firstSyllable] {
+            for (charIdx, ch) in priorityChars.enumerated() {
+                let baseScore = 205_000.0 - Double(charIdx * 2400)
+                let boost = habitStore.unigramBoost(for: ch) * 65.0 + (prevBigrams[ch] ?? 0)
+                appendCandidate(Candidate(
+                    text: ch,
+                    consumedLength: firstConsumed,
+                    source: .pinyinSingle,
+                    score: baseScore + boost
+                ))
+            }
+        }
         let firstSyllableCandidates = candidateSyllables(for: firstSyllable, fuzzy: fuzzy)
 
         for (sylIdx, syl) in firstSyllableCandidates.enumerated() {
@@ -789,6 +831,15 @@ public final class InputEngine {
                     let s = String(firstCh)
                     bigramWeights[s] = max(bigramWeights[s] ?? 0, Double(bg.weight) * 3.5)
                 }
+            }
+        }
+
+        if let priorityTail = Self.singleInitialTopChars[tailPrefix] {
+            for (pIdx, ch) in priorityTail.prefix(6).enumerated() {
+                let base = 28_000.0 - Double(pIdx * 1800)
+                let bgBonus = bigramWeights[ch] ?? 0
+                let habitBonus = habitStore.unigramBoost(for: ch) * 20.0
+                tailCharScores[ch] = base + bgBonus + habitBonus
             }
         }
 

@@ -470,7 +470,9 @@ public final class KeyCapButton: UIView {
             fill = isKeyHighlighted ? KeyboardTheme.keyNormalHighlight : KeyboardTheme.keyNormalFill
         case .function:
             if isToggledOn {
-                fill = UIColor(white: 1.0, alpha: 0.34)
+                fill = KeyboardTheme.effectiveIsDark
+                    ? UIColor(white: 1.0, alpha: 0.42)
+                    : UIColor(white: 1.0, alpha: 0.96)
             } else {
                 fill = isKeyHighlighted ? KeyboardTheme.keyFunctionHighlight : KeyboardTheme.keyFunctionFill
             }
