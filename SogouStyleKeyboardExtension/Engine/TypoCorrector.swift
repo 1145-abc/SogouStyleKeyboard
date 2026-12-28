@@ -251,7 +251,7 @@ public struct TypoCorrector {
             let seg = segmenter.segment(candidateStr, scheme: .fullPinyin)
             if seg.isAllCompleteValid {
                 let key = seg.syllables.joined(separator: " ")
-                if let entries = lexicon.words(forPinyin: key) {
+                if let entries = lexicon.words(forPinyin: key, includeExtended: false) {
                     for entry in entries.prefix(2) where seenWords.insert(entry.word).inserted {
                         let habitBoost = habitStore.unigramBoost(for: entry.word) * 120.0
                         let s = min(Double(entry.frequency), 260_000.0) * 0.8 + habitBoost - penalty
@@ -362,7 +362,7 @@ public struct TypoCorrector {
         func testPair(_ a: String, _ b: String, penalty: Double) {
             guard lexicon.validSyllables.contains(a) && lexicon.validSyllables.contains(b) else { return }
             let key = "\(a) \(b)"
-            guard let top = lexicon.words(forPinyin: key)?.first else { return }
+            guard let top = lexicon.words(forPinyin: key, includeExtended: false)?.first else { return }
             let score = Double(top.frequency) + habitStore.unigramBoost(for: top.word) * 150.0 - penalty
             if score > bestScore {
                 bestScore = score

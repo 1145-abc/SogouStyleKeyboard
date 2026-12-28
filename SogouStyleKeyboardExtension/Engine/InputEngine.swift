@@ -564,9 +564,9 @@ public final class InputEngine {
             }
         }
 
-        // 1e. Prefix sub-phrases (consuming first k syllables)
+        // 1e. Prefix sub-phrases (consuming first k syllables, up to 5-char titles like 星露谷物语 / 黑神话悟空)
         if syllables.count >= 3 {
-            for prefixCount in stride(from: min(syllables.count - 1, 4), through: 2, by: -1) {
+            for prefixCount in stride(from: min(syllables.count - 1, 5), through: 2, by: -1) {
                 let subSyls = Array(syllables.prefix(prefixCount))
                 guard subSyls.allSatisfy({ lexicon.validSyllables.contains($0) }) else { continue }
                 let subKey = subSyls.joined(separator: " ")
@@ -866,7 +866,7 @@ public final class InputEngine {
         var i = 0
         while i < syllables.count {
             var matched = false
-            let maxSpan = min(5, syllables.count - i)
+            let maxSpan = min(6, syllables.count - i)
             if maxSpan >= 2 {
                 for span in stride(from: maxSpan, through: 2, by: -1) {
                     let key = syllables[i..<(i + span)].joined(separator: " ")

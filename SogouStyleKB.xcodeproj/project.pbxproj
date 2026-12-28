@@ -39,6 +39,7 @@
 		470DBE35B56BE98DE09A9A78 /* HandwritingKeyboardView.swift */ = {isa = PBXBuildFile; fileRef = C83404F70D4F56B796B18E97 /* HandwritingKeyboardView.swift */; };
 		2B0882179F0A72E0AB7C56AC /* zh_single.tsv */ = {isa = PBXBuildFile; fileRef = E4A5C91563780D4F789905F1 /* zh_single.tsv */; };
 		B6DC5EA719FD887DCAC3A14E /* zh_words.tsv */ = {isa = PBXBuildFile; fileRef = E13628B695416BC3EEEA370F /* zh_words.tsv */; };
+		A7E1C4B892D05F316E8A4C21 /* zh_ext.tsv */ = {isa = PBXBuildFile; fileRef = F3B90D2E71A48C652D19E4B0 /* zh_ext.tsv */; };
 		D06E86F399FECBF8082BDD6D /* zh_bigrams.tsv */ = {isa = PBXBuildFile; fileRef = B2712929EBE8106150134DA4 /* zh_bigrams.tsv */; };
 		09317A38AB8EDF0CD1D588AE /* en_words.tsv */ = {isa = PBXBuildFile; fileRef = 06911A3C91E8B38EBA007AD8 /* en_words.tsv */; };
 		184B92554E0DB4D70FD03685 /* en_bigrams.tsv */ = {isa = PBXBuildFile; fileRef = C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */; };
@@ -103,6 +104,7 @@
 		C83404F70D4F56B796B18E97 /* HandwritingKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "HandwritingKeyboardView.swift"; path = "SogouStyleKeyboardExtension/UI/HandwritingKeyboardView.swift"; sourceTree = SOURCE_ROOT; };
 		E4A5C91563780D4F789905F1 /* zh_single.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_single.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_single.tsv"; sourceTree = SOURCE_ROOT; };
 		E13628B695416BC3EEEA370F /* zh_words.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_words.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_words.tsv"; sourceTree = SOURCE_ROOT; };
+		F3B90D2E71A48C652D19E4B0 /* zh_ext.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_ext.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_ext.tsv"; sourceTree = SOURCE_ROOT; };
 		B2712929EBE8106150134DA4 /* zh_bigrams.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_bigrams.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_bigrams.tsv"; sourceTree = SOURCE_ROOT; };
 		06911A3C91E8B38EBA007AD8 /* en_words.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "en_words.tsv"; path = "SogouStyleKeyboardExtension/Resources/en_words.tsv"; sourceTree = SOURCE_ROOT; };
 		C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "en_bigrams.tsv"; path = "SogouStyleKeyboardExtension/Resources/en_bigrams.tsv"; sourceTree = SOURCE_ROOT; };
@@ -218,6 +220,7 @@
 			children = (
 				E4A5C91563780D4F789905F1 /* zh_single.tsv */,
 				E13628B695416BC3EEEA370F /* zh_words.tsv */,
+				F3B90D2E71A48C652D19E4B0 /* zh_ext.tsv */,
 				B2712929EBE8106150134DA4 /* zh_bigrams.tsv */,
 				06911A3C91E8B38EBA007AD8 /* en_words.tsv */,
 				C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */,
@@ -319,6 +322,7 @@
 			files = (
 				2B0882179F0A72E0AB7C56AC,
 				B6DC5EA719FD887DCAC3A14E,
+				A7E1C4B892D05F316E8A4C21,
 				D06E86F399FECBF8082BDD6D,
 				09317A38AB8EDF0CD1D588AE,
 				184B92554E0DB4D70FD03685,
@@ -429,7 +433,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 146;
+				CURRENT_PROJECT_VERSION = 147;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SogouStyleKB/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -437,7 +441,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.6;
+				MARKETING_VERSION = 1.4.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -450,7 +454,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 146;
+				CURRENT_PROJECT_VERSION = 147;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SogouStyleKB/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -458,7 +462,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.6;
+				MARKETING_VERSION = 1.4.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -471,7 +475,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 146;
+				CURRENT_PROJECT_VERSION = 147;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SogouStyleKeyboardExtension/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -480,7 +484,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.4.6;
+				MARKETING_VERSION = 1.4.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB.Keyboard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -494,7 +498,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 146;
+				CURRENT_PROJECT_VERSION = 147;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SogouStyleKeyboardExtension/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -503,7 +507,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.4.6;
+				MARKETING_VERSION = 1.4.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB.Keyboard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
