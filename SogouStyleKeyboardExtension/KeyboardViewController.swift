@@ -67,6 +67,11 @@ public final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    public override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        qwertyView.cancelAllActiveTouches()
+    }
+
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let curSize = view.bounds.size
@@ -379,9 +384,12 @@ public final class KeyboardViewController: UIInputViewController {
         }
         qwertyView.onSpaceTrackpadEnd = { [weak self] in
             guard let self = self else { return }
+            let ctx = self.textDocumentProxy.documentContextBeforeInput ?? ""
+            self.cachedDocContext = String(ctx.suffix(36))
+            self.applyEnglishAutoCapitalizationIfNeeded()
             let snap = self.engine.isComposing
                 ? self.engine.currentSnapshot()
-                : self.engine.refreshPredictions(documentContextBefore: self.textDocumentProxy.documentContextBeforeInput)
+                : self.engine.refreshPredictions(documentContextBefore: self.cachedDocContext)
             self.applySnapshot(snap)
         }
         qwertyView.onToggleLanguage = { [weak self] in
@@ -517,6 +525,7 @@ public final class KeyboardViewController: UIInputViewController {
     // MARK: - Panel, Drawer & State Management
 
     private func applyPanelMode(_ mode: PanelMode) {
+        qwertyView.cancelAllActiveTouches()
         panelMode = mode
         setCandidatesExpanded(false)
         setDrawerOpen(false)
@@ -603,6 +612,18 @@ public final class KeyboardViewController: UIInputViewController {
             KeyboardSettings.shared.fuzzyPinyinEnabled = next
             drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
             flashToast(next ? "已开启模糊音" : "已关闭模糊音")
+
+        case .toggleHaptics:
+            let next = !KeyboardSettings.shared.hapticFeedbackEnabled
+            KeyboardSettings.shared.hapticFeedbackEnabled = next
+            drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
+            flashToast(next ? "已开启打字震动" : "已关闭打字震动")
+
+        case .toggleSwipeDown:
+            let next = !CustomConfigStore.shared.config.enableSwipeDown
+            CustomConfigStore.shared.update { $0.enableSwipeDown = next }
+            reloadCustomization()
+            flashToast(next ? "已开启下划手势" : "已关闭下划手势")
         }
     }
 
@@ -710,8 +731,12 @@ public final class KeyboardViewController: UIInputViewController {
             handleBackspaceSwipeEnd(1)
         case .moveCursorLeft:
             textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+            cachedDocContext = String((textDocumentProxy.documentContextBeforeInput ?? "").suffix(36))
+            applyEnglishAutoCapitalizationIfNeeded()
         case .moveCursorRight:
             textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
+            cachedDocContext = String((textDocumentProxy.documentContextBeforeInput ?? "").suffix(36))
+            applyEnglishAutoCapitalizationIfNeeded()
         case .deleteWord:
             if engine.isComposing {
                 handleBackspaceSwipeStart()
@@ -886,9 +911,9 @@ public final class KeyboardViewController: UIInputViewController {
         }
 
         swipeDeletedStack.removeAll()
-        let snap = engine.refreshPredictions(
-            documentContextBefore: textDocumentProxy.documentContextBeforeInput
-        )
+        cachedDocContext = String((textDocumentProxy.documentContextBeforeInput ?? "").suffix(36))
+        applyEnglishAutoCapitalizationIfNeeded()
+        let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
         applySnapshot(snap)
     }
 

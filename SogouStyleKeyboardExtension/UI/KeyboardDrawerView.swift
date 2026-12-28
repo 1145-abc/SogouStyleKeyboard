@@ -14,6 +14,8 @@ public final class KeyboardDrawerView: UIView {
         case overlayHandwriting
         case presetPhrases
         case fuzzyPinyin
+        case toggleHaptics
+        case toggleSwipeDown
     }
 
     public var onAction: ((DrawerAction) -> Void)?
@@ -21,6 +23,9 @@ public final class KeyboardDrawerView: UIView {
     public var onClose: (() -> Void)?
 
     private var tileButtons: [DrawerTileButton] = []
+    private let hapticQuickButton = UIButton(type: .custom)
+    private let swipeDownQuickButton = UIButton(type: .custom)
+    private let closeQuickButton = UIButton(type: .custom)
 
     // Sub-panel shared container for Clipboard History (max 20) & Preset Phrases
     private let subPanelContainer = UIView()
@@ -37,6 +42,7 @@ public final class KeyboardDrawerView: UIView {
     }
     private var subPanelMode: SubPanelMode = .none
     private var hasFullAccessFlag: Bool = false
+    private var lastSubListWidth: CGFloat = 0
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -49,15 +55,30 @@ public final class KeyboardDrawerView: UIView {
     }
 
     private func setupView() {
-        backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 0.95)
+        backgroundColor = KeyboardTheme.panelOverlaySurface
 
-        for action in DrawerAction.allCases {
+        let gridActions: [DrawerAction] = [
+            .cycleScheme, .cycleColorTheme, .cycleCandidateFontSize, .clipboardHistory,
+            .handwritingPanel, .overlayHandwriting, .presetPhrases, .fuzzyPinyin
+        ]
+        for action in gridActions {
             let tile = DrawerTileButton()
             tile.tag = action.rawValue
             tile.addTarget(self, action: #selector(handleTileTap(_:)), for: .touchUpInside)
             addSubview(tile)
             tileButtons.append(tile)
         }
+
+        // Compact bottom quick-switches (guaranteed to work locally even on sideloaded free Apple IDs!)
+        for btn in [hapticQuickButton, swipeDownQuickButton, closeQuickButton] {
+            btn.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .medium)
+            btn.layer.cornerRadius = 8
+            addSubview(btn)
+        }
+        hapticQuickButton.addTarget(self, action: #selector(handleHapticQuickTap), for: .touchUpInside)
+        swipeDownQuickButton.addTarget(self, action: #selector(handleSwipeDownQuickTap), for: .touchUpInside)
+        closeQuickButton.setTitle("收起", for: .normal)
+        closeQuickButton.addTarget(self, action: #selector(handleCloseQuickTap), for: .touchUpInside)
 
         subPanelContainer.isHidden = true
         subPanelContainer.backgroundColor = backgroundColor
@@ -90,6 +111,8 @@ public final class KeyboardDrawerView: UIView {
         subPanelContainer.addSubview(subHintLabel)
 
         subScroll.alwaysBounceVertical = true
+        subScroll.delaysContentTouches = false
+        subScroll.canCancelContentTouches = true
         subPanelContainer.addSubview(subScroll)
 
         refreshState(isHandwritingPanel: false, isOverlayEnabled: false)
@@ -122,6 +145,19 @@ public final class KeyboardDrawerView: UIView {
         for (tile, spec) in zip(tileButtons, specs) {
             tile.configure(iconName: spec.icon, title: spec.title, isActive: spec.active)
         }
+
+        let hapticOn = KeyboardSettings.shared.hapticFeedbackEnabled
+        hapticQuickButton.setTitle(hapticOn ? "震动·开" : "震动·关", for: .normal)
+        hapticQuickButton.backgroundColor = hapticOn ? KeyboardTheme.keyAccentFill : KeyboardTheme.drawerTileFill
+        hapticQuickButton.setTitleColor(hapticOn ? KeyboardTheme.keyAccentTextColor : KeyboardTheme.mutedText, for: .normal)
+
+        let swipeDownOn = cfg.enableSwipeDown
+        swipeDownQuickButton.setTitle(swipeDownOn ? "下划·开" : "下划·关", for: .normal)
+        swipeDownQuickButton.backgroundColor = swipeDownOn ? KeyboardTheme.keyAccentFill : KeyboardTheme.drawerTileFill
+        swipeDownQuickButton.setTitleColor(swipeDownOn ? KeyboardTheme.keyAccentTextColor : KeyboardTheme.mutedText, for: .normal)
+
+        closeQuickButton.backgroundColor = KeyboardTheme.drawerTileFill
+        closeQuickButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
     }
 
     public func showClipboardPanel(hasFullAccess: Bool) {
@@ -154,17 +190,19 @@ public final class KeyboardDrawerView: UIView {
         let h = bounds.height
         guard w > 0 && h > 0 else { return }
 
-        let padX: CGFloat = 18
-        let padY: CGFloat = 14
+        let padX: CGFloat = 16
+        let padY: CGFloat = 10
+        let bottomStripH: CGFloat = 30
         let hGap: CGFloat = 12
-        let vGap: CGFloat = 12
+        let vGap: CGFloat = 10
         let cols = 4
         let rows = 2
 
+        let gridAvailH = max(120, h - bottomStripH - padY * 2 - 8)
         let tileW = (w - padX * 2 - hGap * CGFloat(cols - 1)) / CGFloat(cols)
-        let tileH = min((h - padY * 2 - vGap * CGFloat(rows - 1)) / CGFloat(rows), 84)
+        let tileH = min((gridAvailH - vGap * CGFloat(rows - 1)) / CGFloat(rows), 78)
         let totalGridH = tileH * CGFloat(rows) + vGap * CGFloat(rows - 1)
-        let startY = max(padY, (h - totalGridH) * 0.5)
+        let startY = padY + max(0, floor((gridAvailH - totalGridH) * 0.5))
 
         for (idx, tile) in tileButtons.enumerated() {
             let r = idx / cols
@@ -177,13 +215,20 @@ public final class KeyboardDrawerView: UIView {
             )
         }
 
+        let quickY = h - bottomStripH - 8
+        let quickGap: CGFloat = 10
+        let quickW = (w - padX * 2 - quickGap * 2) / 3.0
+        hapticQuickButton.frame = CGRect(x: padX, y: quickY, width: quickW, height: bottomStripH)
+        swipeDownQuickButton.frame = CGRect(x: padX + quickW + quickGap, y: quickY, width: quickW, height: bottomStripH)
+        closeQuickButton.frame = CGRect(x: padX + (quickW + quickGap) * 2, y: quickY, width: quickW, height: bottomStripH)
+
         subPanelContainer.frame = bounds
         subBackButton.frame = CGRect(x: 14, y: 6, width: 70, height: 30)
         subClearButton.frame = CGRect(x: w - 68, y: 6, width: 54, height: 30)
         subTitleLabel.frame = CGRect(x: 84, y: 6, width: w - 168, height: 30)
         subHintLabel.frame = CGRect(x: 16, y: 46, width: w - 32, height: max(40, h - 60))
         subScroll.frame = CGRect(x: 0, y: 38, width: w, height: max(0, h - 42))
-        if subPanelMode != .none {
+        if subPanelMode != .none && abs(w - lastSubListWidth) > 0.5 {
             rebuildSubList()
         }
     }
@@ -192,6 +237,7 @@ public final class KeyboardDrawerView: UIView {
         subScroll.subviews.forEach { $0.removeFromSuperview() }
         let w = subScroll.bounds.width
         guard w > 0 else { return }
+        lastSubListWidth = w
 
         let pad: CGFloat = 12
         let gap: CGFloat = 7
@@ -243,8 +289,14 @@ public final class KeyboardDrawerView: UIView {
             }
 
         case .phrases:
-            subHintLabel.isHidden = true
             let phrases = CustomConfigStore.shared.config.customPhrases
+            if phrases.isEmpty {
+                subHintLabel.isHidden = false
+                subHintLabel.text = "暂无常用语\n前往宿主 App「预设与联想词」添加自定义快捷短语即可在此一键输入"
+                subScroll.contentSize = subScroll.bounds.size
+                return
+            }
+            subHintLabel.isHidden = true
             for (idx, entry) in phrases.enumerated() {
                 let btn = UIButton(type: .custom)
                 btn.tag = idx
@@ -304,6 +356,18 @@ public final class KeyboardDrawerView: UIView {
         guard sender.tag >= 0 && sender.tag < phrases.count else { return }
         onInsertText?(phrases[sender.tag].text)
         resetToGrid()
+        onClose?()
+    }
+
+    @objc private func handleHapticQuickTap() {
+        onAction?(.toggleHaptics)
+    }
+
+    @objc private func handleSwipeDownQuickTap() {
+        onAction?(.toggleSwipeDown)
+    }
+
+    @objc private func handleCloseQuickTap() {
         onClose?()
     }
 }

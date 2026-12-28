@@ -150,9 +150,11 @@ public final class SymbolKeyboardView: UIView {
     private var isShowingMorePanel: Bool = false
     private var isMorePanelLocked: Bool = true
     private var selectedCategory: MoreCategory = .common
+    private var lastMoreGridWidth: CGFloat = 0
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
+        backgroundColor = KeyboardTheme.touchCaptureClear
         buildCompactPage()
         buildMorePanel()
         refreshWidthModeLabels()
@@ -160,9 +162,37 @@ public final class SymbolKeyboardView: UIView {
 
     public required init?(coder: NSCoder) {
         super.init(coder: coder)
+        backgroundColor = KeyboardTheme.touchCaptureClear
         buildCompactPage()
         buildMorePanel()
         refreshWidthModeLabels()
+    }
+
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard !isHidden, isUserInteractionEnabled, alpha > 0.01, bounds.contains(point) else {
+            return nil
+        }
+        if isShowingMorePanel {
+            return super.hitTest(point, with: event)
+        }
+        if let direct = super.hitTest(point, with: event), direct is KeyCapButton {
+            return direct
+        }
+        // Snap gap touches on compact symbol page to nearest KeyCapButton
+        var bestBtn: KeyCapButton?
+        var bestDistSq: CGFloat = 24.0 * 24.0
+        for sub in compactContainer.subviews {
+            guard let btn = sub as? KeyCapButton, !btn.isHidden else { continue }
+            let f = btn.frame
+            let dx = max(0, max(f.minX - point.x, point.x - f.maxX))
+            let dy = max(0, max(f.minY - point.y, point.y - f.maxY))
+            let dSq = dx * dx + dy * dy
+            if dSq < bestDistSq {
+                bestDistSq = dSq
+                bestBtn = btn
+            }
+        }
+        return bestBtn ?? super.hitTest(point, with: event)
     }
 
     private func buildCompactPage() {
@@ -294,14 +324,14 @@ public final class SymbolKeyboardView: UIView {
 
     private func buildMorePanel() {
         morePanel.isHidden = true
-        morePanel.backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 0.94)
+        morePanel.backgroundColor = KeyboardTheme.panelOverlaySurface
         addSubview(morePanel)
 
-        moreSidebar.backgroundColor = UIColor(white: 1.0, alpha: 0.03)
+        moreSidebar.backgroundColor = KeyboardTheme.separatorColor
         morePanel.addSubview(moreSidebar)
 
         moreSidebarButtons = MoreCategory.allCases.map { category in
-            let btn = UIButton(type: .system)
+            let btn = UIButton(type: .custom)
             btn.tag = category.rawValue
             btn.setTitle(category.title, for: .normal)
             btn.titleLabel?.font = .systemFont(ofSize: 15, weight: .regular)
@@ -312,10 +342,12 @@ public final class SymbolKeyboardView: UIView {
 
         moreScrollView.showsVerticalScrollIndicator = false
         moreScrollView.alwaysBounceVertical = true
+        moreScrollView.delaysContentTouches = false
+        moreScrollView.canCancelContentTouches = true
         morePanel.addSubview(moreScrollView)
         moreScrollView.addSubview(moreGridContainer)
 
-        moreBottomBar.backgroundColor = UIColor(white: 1.0, alpha: 0.04)
+        moreBottomBar.backgroundColor = KeyboardTheme.separatorColor
         morePanel.addSubview(moreBottomBar)
 
         moreBackButton.setTitle("返回", for: .normal)
@@ -345,6 +377,7 @@ public final class SymbolKeyboardView: UIView {
     }
 
     public func refreshThemeColors() {
+        backgroundColor = KeyboardTheme.touchCaptureClear
         morePanel.backgroundColor = KeyboardTheme.panelOverlaySurface
         moreSidebar.backgroundColor = KeyboardTheme.separatorColor
         moreBottomBar.backgroundColor = KeyboardTheme.separatorColor
@@ -427,19 +460,22 @@ public final class SymbolKeyboardView: UIView {
         moreGridContainer.subviews.forEach { $0.removeFromSuperview() }
         let w = moreScrollView.bounds.width
         guard w > 0 else { return }
+        lastMoreGridWidth = w
 
         let items = selectedCategory.items
         let cols = 4
         let cellW = w / CGFloat(cols)
         let cellH: CGFloat = 46
+        let divColor = KeyboardTheme.separatorColor
 
         for (idx, symbol) in items.enumerated() {
             let row = idx / cols
             let col = idx % cols
-            let btn = UIButton(type: .system)
+            let btn = UIButton(type: .custom)
             btn.frame = CGRect(x: CGFloat(col) * cellW, y: CGFloat(row) * cellH, width: cellW, height: cellH)
             btn.setTitle(symbol, for: .normal)
             btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+            btn.setTitleColor(KeyboardTheme.mutedText, for: .highlighted)
             btn.titleLabel?.font = .systemFont(ofSize: symbol.count > 2 ? 13 : 17.5, weight: .regular)
             btn.titleLabel?.adjustsFontSizeToFitWidth = true
             btn.titleLabel?.minimumScaleFactor = 0.7
@@ -447,15 +483,15 @@ public final class SymbolKeyboardView: UIView {
             btn.addTarget(self, action: #selector(handleMoreSymbolTap(_:)), for: .touchUpInside)
             moreGridContainer.addSubview(btn)
 
-            // Hairline right & bottom dividers matching Screenshot 4
+            // Adaptive hairline right & bottom dividers (visible in BOTH Light Glass and Dark Glass!)
             if col < cols - 1 {
                 let vLine = UIView(frame: CGRect(x: cellW - 0.5, y: 0, width: 0.5, height: cellH))
-                vLine.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
+                vLine.backgroundColor = divColor
                 vLine.isUserInteractionEnabled = false
                 btn.addSubview(vLine)
             }
             let hLine = UIView(frame: CGRect(x: 0, y: cellH - 0.5, width: cellW, height: 0.5))
-            hLine.backgroundColor = UIColor(white: 1.0, alpha: 0.08)
+            hLine.backgroundColor = divColor
             hLine.isUserInteractionEnabled = false
             btn.addSubview(hLine)
         }
@@ -581,7 +617,7 @@ public final class SymbolKeyboardView: UIView {
         moreLockButton.frame = CGRect(x: (totalW - 60) * 0.5, y: 0, width: 60, height: bottomBarH)
         moreBackspaceButton.frame = CGRect(x: totalW - 68, y: 0, width: 64, height: bottomBarH)
 
-        if isShowingMorePanel {
+        if isShowingMorePanel && abs(moreScrollView.bounds.width - lastMoreGridWidth) > 0.5 {
             rebuildMoreSymbolGrid()
         }
     }

@@ -64,7 +64,11 @@ public struct TypoCorrector {
         lexicon: LexiconStore,
         habitStore: UserHabitStore
     ) -> [String]? {
-        let lower = raw.lowercased().replacingOccurrences(of: "'", with: "")
+        var lower = raw.lowercased().replacingOccurrences(of: "'", with: "")
+        if lower.contains("v") {
+            lower = lower.replacingOccurrences(of: "lve", with: "lue")
+                .replacingOccurrences(of: "nve", with: "nue")
+        }
         let chars = Array(lower)
         let n = chars.count
         guard n >= 5 && n <= 24 else { return nil }

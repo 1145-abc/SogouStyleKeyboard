@@ -39,12 +39,38 @@ public final class NumpadKeyboardView: UIView {
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
+        backgroundColor = KeyboardTheme.touchCaptureClear
         buildKeys()
     }
 
     public required init?(coder: NSCoder) {
         super.init(coder: coder)
+        backgroundColor = KeyboardTheme.touchCaptureClear
         buildKeys()
+    }
+
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard !isHidden, isUserInteractionEnabled, alpha > 0.01, bounds.contains(point) else {
+            return nil
+        }
+        if let direct = super.hitTest(point, with: event), direct is KeyCapButton {
+            return direct
+        }
+        // Snap gap touches on Numpad to nearest digit/function key
+        var bestBtn: KeyCapButton?
+        var bestDistSq: CGFloat = 24.0 * 24.0
+        for sub in subviews {
+            guard let btn = sub as? KeyCapButton, !btn.isHidden else { continue }
+            let f = btn.frame
+            let dx = max(0, max(f.minX - point.x, point.x - f.maxX))
+            let dy = max(0, max(f.minY - point.y, point.y - f.maxY))
+            let dSq = dx * dx + dy * dy
+            if dSq < bestDistSq {
+                bestDistSq = dSq
+                bestBtn = btn
+            }
+        }
+        return bestBtn ?? super.hitTest(point, with: event)
     }
 
     private func buildKeys() {
@@ -144,6 +170,7 @@ public final class NumpadKeyboardView: UIView {
     }
 
     public func refreshThemeColors() {
+        backgroundColor = KeyboardTheme.touchCaptureClear
         leftColumnContainer.backgroundColor = KeyboardTheme.keyFunctionFill
         for btn in leftButtons { btn.refreshThemeColors() }
         for line in leftDividers { line.backgroundColor = KeyboardTheme.separatorColor }

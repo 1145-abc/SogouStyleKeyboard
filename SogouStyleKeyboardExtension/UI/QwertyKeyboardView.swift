@@ -134,9 +134,17 @@ public final class QwertyKeyboardView: UIView {
     }
 
     deinit {
+        cancelAllActiveTouches()
+    }
+
+    public func cancelAllActiveTouches() {
         for session in activeTouches.values {
             session.cancelTimers()
+            session.key.dismissExternalCard()
+            session.key.setExternalVisualState(pressed: false, gesture: .primary, swipeClear: false, trackpad: false)
         }
+        activeTouches.removeAll()
+        KeyCapButton.hideGlobalCallout()
     }
 
     /// Unified multi-touch routing: QwertyKeyboardView itself handles ALL concurrent touches cleanly
@@ -194,9 +202,18 @@ public final class QwertyKeyboardView: UIView {
             let pt = touch.location(in: self)
             guard let btn = nearestKey(to: pt) else { continue }
 
-            // Instant two-thumb rollover: commit any previously held primary standard key BEFORE starting this key!
-            for other in activeTouches.values where other.key !== btn && !other.didFlush && other.key.behavior == .standard && other.gesture == .primary {
-                flushSessionForRollover(other)
+            // Instant two-thumb rollover:
+            // 1) If user is holding Shift with one thumb and presses a letter with the other thumb,
+            //    immediately commit Shift first so Hold-Shift + Tap-Letter produces uppercase!
+            // 2) If user is holding a previous primary letter key, flush it before activating this key!
+            for other in activeTouches.values where other.key !== btn && !other.didFlush {
+                if other.key.behavior == .shift && btn.behavior == .standard {
+                    other.didFlush = true
+                    other.cancelTimers()
+                    other.key.onTap?()
+                } else if other.key.behavior == .standard && other.gesture == .primary {
+                    flushSessionForRollover(other)
+                }
             }
 
             let id = ObjectIdentifier(touch)

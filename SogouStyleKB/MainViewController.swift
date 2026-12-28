@@ -22,7 +22,7 @@ final class MainViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "搜狗风 26 键 v1.4.4"
+        title = "搜狗风 26 键 v1.4.5"
         view.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1.0)
         setupBaseLayout()
         renderSelectedTab()
@@ -220,17 +220,6 @@ final class MainViewController: UIViewController {
             format: "%.2f s"
         ) { val in
             CustomConfigStore.shared.update { $0.longPressDuration = Double(val) }
-        })
-
-        feelCard.addArrangedSubview(makeSliderRow(
-            title: "毛玻璃背景暗度",
-            value: Float(cfg.glassDarkness),
-            min: 0.45,
-            max: 0.85,
-            format: "%.0f%%",
-            displayScale: 100
-        ) { val in
-            CustomConfigStore.shared.update { $0.glassDarkness = Double(val) }
         })
 
         feelCard.addArrangedSubview(makeSliderRow(
