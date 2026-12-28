@@ -1,30 +1,42 @@
 import UIKit
 
 /// Hamster-style minimal 2x4 integrated function drawer:
-/// Gives 1-tap in-keyboard control over Scheme, Color Theme (全灰/暖橙/纯黑/蓝), Font Size,
-/// Preset Phrases, Handwriting Panel, Overlay Handwriting, Fuzzy Pinyin, and Backspace Swipe Mode.
+/// 方案切换 | 配色切换 | 字体大小 | 剪贴板(20条)
+/// 手写板   | 键盘叠写 | 常用语   | 模糊音
 public final class KeyboardDrawerView: UIView {
 
     public enum DrawerAction: Int, CaseIterable {
         case cycleScheme = 0
         case cycleColorTheme
         case cycleCandidateFontSize
-        case presetPhrases
+        case clipboardHistory
         case handwritingPanel
         case overlayHandwriting
+        case presetPhrases
         case fuzzyPinyin
-        case backspaceMode
     }
 
     public var onAction: ((DrawerAction) -> Void)?
-    public var onInsertPresetPhrase: ((String) -> Void)?
+    public var onInsertText: ((String) -> Void)?
     public var onClose: (() -> Void)?
 
     private var tileButtons: [DrawerTileButton] = []
-    private let phrasesContainer = UIView()
-    private let phrasesScroll = UIScrollView()
-    private let phrasesBackButton = UIButton(type: .custom)
-    private var isShowingPhrases = false
+
+    // Sub-panel shared container for Clipboard History (max 20) & Preset Phrases
+    private let subPanelContainer = UIView()
+    private let subBackButton = UIButton(type: .custom)
+    private let subTitleLabel = UILabel()
+    private let subClearButton = UIButton(type: .custom)
+    private let subHintLabel = UILabel()
+    private let subScroll = UIScrollView()
+
+    private enum SubPanelMode {
+        case none
+        case clipboard
+        case phrases
+    }
+    private var subPanelMode: SubPanelMode = .none
+    private var hasFullAccessFlag: Bool = false
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -37,7 +49,7 @@ public final class KeyboardDrawerView: UIView {
     }
 
     private func setupView() {
-        backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 0.94)
+        backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 0.95)
 
         for action in DrawerAction.allCases {
             let tile = DrawerTileButton()
@@ -47,19 +59,38 @@ public final class KeyboardDrawerView: UIView {
             tileButtons.append(tile)
         }
 
-        phrasesContainer.isHidden = true
-        phrasesContainer.backgroundColor = backgroundColor
-        addSubview(phrasesContainer)
+        subPanelContainer.isHidden = true
+        subPanelContainer.backgroundColor = backgroundColor
+        addSubview(subPanelContainer)
 
-        phrasesBackButton.setTitle("‹ 返回功能页", for: .normal)
-        phrasesBackButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
-        phrasesBackButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
-        phrasesBackButton.contentHorizontalAlignment = .left
-        phrasesBackButton.addTarget(self, action: #selector(handlePhrasesBack), for: .touchUpInside)
-        phrasesContainer.addSubview(phrasesBackButton)
+        subBackButton.setTitle("‹ 返回", for: .normal)
+        subBackButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
+        subBackButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+        subBackButton.contentHorizontalAlignment = .left
+        subBackButton.addTarget(self, action: #selector(handleSubBack), for: .touchUpInside)
+        subPanelContainer.addSubview(subBackButton)
 
-        phrasesScroll.alwaysBounceVertical = true
-        phrasesContainer.addSubview(phrasesScroll)
+        subTitleLabel.font = .systemFont(ofSize: 14, weight: .medium)
+        subTitleLabel.textColor = KeyboardTheme.mutedText
+        subTitleLabel.textAlignment = .center
+        subPanelContainer.addSubview(subTitleLabel)
+
+        subClearButton.setTitle("清空", for: .normal)
+        subClearButton.titleLabel?.font = .systemFont(ofSize: 13.5, weight: .regular)
+        subClearButton.setTitleColor(UIColor(red: 1.0, green: 0.48, blue: 0.46, alpha: 1.0), for: .normal)
+        subClearButton.contentHorizontalAlignment = .right
+        subClearButton.addTarget(self, action: #selector(handleSubClearClipboard), for: .touchUpInside)
+        subPanelContainer.addSubview(subClearButton)
+
+        subHintLabel.font = .systemFont(ofSize: 12)
+        subHintLabel.textColor = KeyboardTheme.mutedText
+        subHintLabel.textAlignment = .center
+        subHintLabel.numberOfLines = 0
+        subHintLabel.isHidden = true
+        subPanelContainer.addSubview(subHintLabel)
+
+        subScroll.alwaysBounceVertical = true
+        subPanelContainer.addSubview(subScroll)
 
         refreshState(isHandwritingPanel: false, isOverlayEnabled: false)
     }
@@ -69,16 +100,17 @@ public final class KeyboardDrawerView: UIView {
         let scheme = KeyboardSettings.shared.pinyinScheme
         let fuzzy = KeyboardSettings.shared.fuzzyPinyinEnabled
         let fontPt = Int(round(cfg.candidateFontSize))
+        let clipCount = ClipboardHistoryStore.shared.items.count
 
         let specs: [(icon: String, title: String, active: Bool)] = [
             ("square.and.pencil", "方案·\(scheme.shortName)", scheme.isShuangpin),
             ("paintpalette", "配色·\(cfg.colorScheme.shortName)", false),
             ("textformat.size", "字号·\(fontPt)pt", false),
-            ("text.bubble", "常用语", false),
+            ("doc.on.clipboard", clipCount > 0 ? "剪贴板(\(clipCount))" : "剪贴板", false),
             ("scribble.variable", isHandwritingPanel ? "返回26键" : "手写板", isHandwritingPanel),
             ("hand.draw", isOverlayEnabled ? "叠写·开" : "键盘叠写", isOverlayEnabled),
-            ("waveform", fuzzy ? "模糊音·开" : "模糊音·关", fuzzy),
-            ("delete.left", cfg.backspaceSwipeMode == .slideFastDelete ? "左滑快删" : "左滑删句", false)
+            ("text.bubble", "常用语", false),
+            ("waveform", fuzzy ? "模糊音·开" : "模糊音·关", fuzzy)
         ]
 
         for (tile, spec) in zip(tileButtons, specs) {
@@ -86,15 +118,28 @@ public final class KeyboardDrawerView: UIView {
         }
     }
 
+    public func showClipboardPanel(hasFullAccess: Bool) {
+        hasFullAccessFlag = hasFullAccess
+        ClipboardHistoryStore.shared.captureSystemPasteboardIfNeeded(hasFullAccess: hasFullAccess)
+        subPanelMode = .clipboard
+        subPanelContainer.isHidden = false
+        subClearButton.isHidden = false
+        let count = ClipboardHistoryStore.shared.items.count
+        subTitleLabel.text = "剪贴板（\(count)/\(ClipboardHistoryStore.maxItems)）"
+        rebuildSubList()
+    }
+
     public func showPresetPhrasesList() {
-        isShowingPhrases = true
-        phrasesContainer.isHidden = false
-        rebuildPhrasesList()
+        subPanelMode = .phrases
+        subPanelContainer.isHidden = false
+        subClearButton.isHidden = true
+        subTitleLabel.text = "常用语"
+        rebuildSubList()
     }
 
     public func resetToGrid() {
-        isShowingPhrases = false
-        phrasesContainer.isHidden = true
+        subPanelMode = .none
+        subPanelContainer.isHidden = true
     }
 
     public override func layoutSubviews() {
@@ -104,9 +149,9 @@ public final class KeyboardDrawerView: UIView {
         guard w > 0 && h > 0 else { return }
 
         let padX: CGFloat = 18
-        let padY: CGFloat = 16
+        let padY: CGFloat = 14
         let hGap: CGFloat = 12
-        let vGap: CGFloat = 14
+        let vGap: CGFloat = 12
         let cols = 4
         let rows = 2
 
@@ -126,42 +171,95 @@ public final class KeyboardDrawerView: UIView {
             )
         }
 
-        phrasesContainer.frame = bounds
-        phrasesBackButton.frame = CGRect(x: 14, y: 6, width: 120, height: 30)
-        phrasesScroll.frame = CGRect(x: 0, y: 38, width: w, height: max(0, h - 42))
-        if isShowingPhrases {
-            rebuildPhrasesList()
+        subPanelContainer.frame = bounds
+        subBackButton.frame = CGRect(x: 14, y: 6, width: 70, height: 30)
+        subClearButton.frame = CGRect(x: w - 68, y: 6, width: 54, height: 30)
+        subTitleLabel.frame = CGRect(x: 84, y: 6, width: w - 168, height: 30)
+        subHintLabel.frame = CGRect(x: 16, y: 46, width: w - 32, height: max(40, h - 60))
+        subScroll.frame = CGRect(x: 0, y: 38, width: w, height: max(0, h - 42))
+        if subPanelMode != .none {
+            rebuildSubList()
         }
     }
 
-    private func rebuildPhrasesList() {
-        phrasesScroll.subviews.forEach { $0.removeFromSuperview() }
-        let w = phrasesScroll.bounds.width
+    private func rebuildSubList() {
+        subScroll.subviews.forEach { $0.removeFromSuperview() }
+        let w = subScroll.bounds.width
         guard w > 0 else { return }
 
-        let phrases = CustomConfigStore.shared.config.customPhrases
         let pad: CGFloat = 12
-        let gap: CGFloat = 8
+        let gap: CGFloat = 7
         let rowH: CGFloat = 40
         var y: CGFloat = 4
 
-        for (idx, entry) in phrases.enumerated() {
-            let btn = UIButton(type: .custom)
-            btn.tag = idx
-            btn.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: rowH)
-            btn.backgroundColor = UIColor(white: 1.0, alpha: 0.10)
-            btn.layer.cornerRadius = 9
-            btn.contentHorizontalAlignment = .left
-            btn.setTitle("   [\(entry.code)]  \(entry.text)", for: .normal)
-            btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
-            btn.titleLabel?.font = .systemFont(ofSize: 14.5)
-            btn.titleLabel?.lineBreakMode = .byTruncatingTail
-            btn.addTarget(self, action: #selector(handlePhraseTap(_:)), for: .touchUpInside)
-            phrasesScroll.addSubview(btn)
-            y += rowH + gap
+        switch subPanelMode {
+        case .clipboard:
+            let items = ClipboardHistoryStore.shared.items
+            subTitleLabel.text = "剪贴板（\(items.count)/\(ClipboardHistoryStore.maxItems)）"
+            if items.isEmpty {
+                subHintLabel.isHidden = false
+                subHintLabel.text = hasFullAccessFlag
+                    ? "暂无剪贴板记录\n复制任意文字后会自动保存在这里（最多 20 条）"
+                    : "剪贴板需要开启「允许完全访问」\n前往 系统设置 → 通用 → 键盘 → 搜狗风26键 开启即可自动记录最近 20 条复制"
+                subScroll.contentSize = subScroll.bounds.size
+                return
+            }
+            subHintLabel.isHidden = true
+            for (idx, entry) in items.enumerated() {
+                let rowView = UIView(frame: CGRect(x: pad, y: y, width: w - pad * 2, height: rowH))
+                rowView.backgroundColor = UIColor(white: 1.0, alpha: 0.10)
+                rowView.layer.cornerRadius = 9
+
+                let delW: CGFloat = 34
+                let pasteBtn = UIButton(type: .custom)
+                pasteBtn.tag = idx
+                pasteBtn.frame = CGRect(x: 10, y: 0, width: rowView.bounds.width - delW - 12, height: rowH)
+                pasteBtn.contentHorizontalAlignment = .left
+                let oneLine = entry.text.replacingOccurrences(of: "\n", with: " ↵ ")
+                pasteBtn.setTitle(oneLine, for: .normal)
+                pasteBtn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+                pasteBtn.titleLabel?.font = .systemFont(ofSize: 14)
+                pasteBtn.titleLabel?.lineBreakMode = .byTruncatingTail
+                pasteBtn.addTarget(self, action: #selector(handleClipboardItemTap(_:)), for: .touchUpInside)
+                rowView.addSubview(pasteBtn)
+
+                let delBtn = UIButton(type: .custom)
+                delBtn.tag = idx
+                delBtn.frame = CGRect(x: rowView.bounds.width - delW, y: 0, width: delW, height: rowH)
+                delBtn.setTitle("×", for: .normal)
+                delBtn.setTitleColor(KeyboardTheme.mutedText, for: .normal)
+                delBtn.titleLabel?.font = .systemFont(ofSize: 18, weight: .regular)
+                delBtn.addTarget(self, action: #selector(handleClipboardDeleteTap(_:)), for: .touchUpInside)
+                rowView.addSubview(delBtn)
+
+                subScroll.addSubview(rowView)
+                y += rowH + gap
+            }
+
+        case .phrases:
+            subHintLabel.isHidden = true
+            let phrases = CustomConfigStore.shared.config.customPhrases
+            for (idx, entry) in phrases.enumerated() {
+                let btn = UIButton(type: .custom)
+                btn.tag = idx
+                btn.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: rowH)
+                btn.backgroundColor = UIColor(white: 1.0, alpha: 0.10)
+                btn.layer.cornerRadius = 9
+                btn.contentHorizontalAlignment = .left
+                btn.setTitle("   [\(entry.code)]  \(entry.text)", for: .normal)
+                btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+                btn.titleLabel?.font = .systemFont(ofSize: 14.5)
+                btn.titleLabel?.lineBreakMode = .byTruncatingTail
+                btn.addTarget(self, action: #selector(handlePhraseTap(_:)), for: .touchUpInside)
+                subScroll.addSubview(btn)
+                y += rowH + gap
+            }
+
+        case .none:
+            break
         }
 
-        phrasesScroll.contentSize = CGSize(width: w, height: max(y + 8, phrasesScroll.bounds.height))
+        subScroll.contentSize = CGSize(width: w, height: max(y + 8, subScroll.bounds.height))
     }
 
     @objc private func handleTileTap(_ sender: DrawerTileButton) {
@@ -173,14 +271,32 @@ public final class KeyboardDrawerView: UIView {
         }
     }
 
-    @objc private func handlePhrasesBack() {
+    @objc private func handleSubBack() {
         resetToGrid()
+    }
+
+    @objc private func handleSubClearClipboard() {
+        ClipboardHistoryStore.shared.clearAll()
+        rebuildSubList()
+    }
+
+    @objc private func handleClipboardItemTap(_ sender: UIButton) {
+        let items = ClipboardHistoryStore.shared.items
+        guard sender.tag >= 0 && sender.tag < items.count else { return }
+        onInsertText?(items[sender.tag].text)
+        resetToGrid()
+        onClose?()
+    }
+
+    @objc private func handleClipboardDeleteTap(_ sender: UIButton) {
+        ClipboardHistoryStore.shared.deleteItem(at: sender.tag)
+        rebuildSubList()
     }
 
     @objc private func handlePhraseTap(_ sender: UIButton) {
         let phrases = CustomConfigStore.shared.config.customPhrases
         guard sender.tag >= 0 && sender.tag < phrases.count else { return }
-        onInsertPresetPhrase?(phrases[sender.tag].text)
+        onInsertText?(phrases[sender.tag].text)
         resetToGrid()
         onClose?()
     }

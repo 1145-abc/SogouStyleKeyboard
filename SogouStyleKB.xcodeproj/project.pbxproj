@@ -26,6 +26,7 @@
 		57A8BD37603D5659BA8C1EF3 /* PredictionEngine.swift */ = {isa = PBXBuildFile; fileRef = 615ABDFF486A5C29D5015293 /* PredictionEngine.swift */; };
 		45DF1E235E5C9DDF92657D18 /* InputEngine.swift */ = {isa = PBXBuildFile; fileRef = 86948002510C7C83FFC06904 /* InputEngine.swift */; };
 		F549065F29F2096B6566C482 /* TypoCorrector.swift */ = {isa = PBXBuildFile; fileRef = DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */; };
+		5D17760D84B99D20F8EAE378 /* ClipboardHistoryStore.swift */ = {isa = PBXBuildFile; fileRef = 7DADCBC5A281FA1F7328728F /* ClipboardHistoryStore.swift */; };
 		A224EE8D5C3687B57D75E059 /* HandwritingRecognizer.swift */ = {isa = PBXBuildFile; fileRef = 8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */; };
 		420064F736BD2F3ECE90EE2B /* KeyboardTheme.swift */ = {isa = PBXBuildFile; fileRef = 1AC1CAFA90F77A90AFE7CFEF /* KeyboardTheme.swift */; };
 		FB6E6D62FCDF1DCC76D2D742 /* KeyCapButton.swift */ = {isa = PBXBuildFile; fileRef = 718A9920CC70044205FE8B46 /* KeyCapButton.swift */; };
@@ -89,6 +90,7 @@
 		615ABDFF486A5C29D5015293 /* PredictionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "PredictionEngine.swift"; path = "SogouStyleKeyboardExtension/Engine/PredictionEngine.swift"; sourceTree = SOURCE_ROOT; };
 		86948002510C7C83FFC06904 /* InputEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "InputEngine.swift"; path = "SogouStyleKeyboardExtension/Engine/InputEngine.swift"; sourceTree = SOURCE_ROOT; };
 		DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "TypoCorrector.swift"; path = "SogouStyleKeyboardExtension/Engine/TypoCorrector.swift"; sourceTree = SOURCE_ROOT; };
+		7DADCBC5A281FA1F7328728F /* ClipboardHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "ClipboardHistoryStore.swift"; path = "SogouStyleKeyboardExtension/Engine/ClipboardHistoryStore.swift"; sourceTree = SOURCE_ROOT; };
 		8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "HandwritingRecognizer.swift"; path = "SogouStyleKeyboardExtension/Engine/HandwritingRecognizer.swift"; sourceTree = SOURCE_ROOT; };
 		1AC1CAFA90F77A90AFE7CFEF /* KeyboardTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyboardTheme.swift"; path = "SogouStyleKeyboardExtension/UI/KeyboardTheme.swift"; sourceTree = SOURCE_ROOT; };
 		718A9920CC70044205FE8B46 /* KeyCapButton.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyCapButton.swift"; path = "SogouStyleKeyboardExtension/UI/KeyCapButton.swift"; sourceTree = SOURCE_ROOT; };
@@ -189,6 +191,7 @@
 				615ABDFF486A5C29D5015293 /* PredictionEngine.swift */,
 				86948002510C7C83FFC06904 /* InputEngine.swift */,
 				DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */,
+				7DADCBC5A281FA1F7328728F /* ClipboardHistoryStore.swift */,
 				8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */,
 			);
 			name = Engine;
@@ -355,6 +358,7 @@
 				57A8BD37603D5659BA8C1EF3,
 				45DF1E235E5C9DDF92657D18,
 				F549065F29F2096B6566C482,
+				5D17760D84B99D20F8EAE378,
 				A224EE8D5C3687B57D75E059,
 				420064F736BD2F3ECE90EE2B,
 				FB6E6D62FCDF1DCC76D2D742,

@@ -29,6 +29,10 @@ public final class InputEngine {
     private var partialWordBuffer: String = ""
     private var partialPinyinBuffer: [String] = []
 
+    // Tracks recently cleared/abandoned mistyped code to learn user's personal typo habits automatically
+    private var lastClearedRawCode: String?
+    private var lastClearedTimestamp: TimeInterval = 0
+
     public var isComposing: Bool { !composingText.isEmpty }
 
     public init(
@@ -84,6 +88,10 @@ public final class InputEngine {
 
     @discardableResult
     public func clearComposing(documentContextBefore: String?) -> EngineSnapshot {
+        if composingText.count >= 3 {
+            lastClearedRawCode = composingText.replacingOccurrences(of: "'", with: "").lowercased()
+            lastClearedTimestamp = Date().timeIntervalSince1970
+        }
         composingText = ""
         resetPartialCompound()
         return refreshPredictions(documentContextBefore: documentContextBefore)
@@ -138,6 +146,19 @@ public final class InputEngine {
             pinyinKey: consumedPinyinKey,
             isEnglish: isEnglishToken
         )
+
+        // Habit-based typo learning: if user just cleared a mistyped code within 8s and committed a similar-length phrase, learn the mapping!
+        if !isEnglishToken,
+           let cleared = lastClearedRawCode,
+           (Date().timeIntervalSince1970 - lastClearedTimestamp) < 8.0,
+           candidate.text.count >= 2,
+           let committedPy = consumedPinyinKey?.replacingOccurrences(of: " ", with: ""),
+           abs(cleared.count - committedPy.count) <= 2,
+           cleared != committedPy {
+            habitStore.recordTypoCorrection(mistypedCode: cleared, intendedWord: candidate.text)
+            lastClearedRawCode = nil
+        }
+
         lastCommittedToken = candidate.text
 
         var textOut = candidate.text
@@ -332,7 +353,8 @@ public final class InputEngine {
     private func computeChineseCandidates() -> EngineSnapshot {
         let scheme = KeyboardSettings.shared.pinyinScheme
         let fuzzy = KeyboardSettings.shared.fuzzyPinyinEnabled
-        let allSegs = segmenter.allTopSegmentations(composingText, scheme: scheme, maxPaths: 4)
+        let maxSegPaths = (composingText.count <= 10) ? 3 : 1
+        let allSegs = segmenter.allTopSegmentations(composingText, scheme: scheme, maxPaths: maxSegPaths)
         guard let primarySeg = allSegs.first, !primarySeg.syllables.isEmpty else {
             return refreshPredictions(documentContextBefore: nil)
         }
@@ -365,7 +387,7 @@ public final class InputEngine {
             return map
         }()
 
-        // 0. Custom preset phrases (预设词)
+        // 0. Custom preset phrases (预设词) & Habit-learned personal typo corrections (个人习惯纠错)
         for (idx, preset) in CustomConfigStore.shared.matchingCustomPhrases(forCode: cleanRaw).prefix(5).enumerated() {
             let isExact = preset.code.lowercased() == cleanRaw
             appendCandidate(Candidate(
@@ -373,6 +395,14 @@ public final class InputEngine {
                 consumedLength: totalRawLen,
                 source: .customPhrase,
                 score: isExact ? 950_000.0 - Double(idx * 100) : 220_000.0 - Double(idx * 100)
+            ))
+        }
+        for (idx, learned) in habitStore.learnedTypoCorrections(for: cleanRaw).prefix(2).enumerated() {
+            appendCandidate(Candidate(
+                text: learned.word,
+                consumedLength: totalRawLen,
+                source: .pinyinPhrase,
+                score: 760_000.0 + learned.score - Double(idx * 5000)
             ))
         }
 
@@ -460,34 +490,26 @@ public final class InputEngine {
             }
         }
 
-        // 2. Pinyin Typo Correction — NEVER runs on valid 1-syllable pinyin (fixes `xiao -> 喜爱`!)
-        if !scheme.isShuangpin && !isValidSinglePinyin && (!foundExactPhrase || !primarySeg.isAllCompleteValid) {
+        // 2. Fast, tamed Pinyin Typo Correction:
+        // - NEVER runs when exact phrase already matched (`benzhong -> 笨重` stays #1, never hijacked by `很重`!)
+        // - NEVER runs on valid 1-syllable pinyin (`xiao`, `ge`, `an`)
+        // - Scored gently so exact valid words always take precedence
+        if !scheme.isShuangpin && !isValidSinglePinyin && !foundExactPhrase {
             let corrections = TypoCorrector.suggestPinyinCorrections(
                 for: composingText,
                 segmenter: segmenter,
-                lexicon: lexicon
+                lexicon: lexicon,
+                habitStore: habitStore
             )
-            for corr in corrections {
-                if let entries = lexicon.words(forPinyin: corr.pinyinKey) {
-                    for entry in entries.prefix(3) {
-                        let score = 310_000.0 - corr.penalty * 20.0 + min(Double(entry.frequency), 180_000.0) * 0.75
-                        appendCandidate(Candidate(
-                            text: entry.word,
-                            consumedLength: totalRawLen,
-                            source: .pinyinPhrase,
-                            score: score
-                        ))
-                    }
-                } else if let chars = lexicon.singleChars[corr.pinyinKey] {
-                    for (idx, ch) in chars.prefix(3).enumerated() {
-                        appendCandidate(Candidate(
-                            text: ch,
-                            consumedLength: totalRawLen,
-                            source: .pinyinSingle,
-                            score: 120_000.0 - corr.penalty * 10.0 - Double(idx * 2000)
-                        ))
-                    }
-                }
+            let baseCap = primarySeg.isAllCompleteValid ? 210_000.0 : 320_000.0
+            for (idx, corr) in corrections.enumerated() {
+                let score = min(baseCap, 160_000.0 + max(0, corr.score)) - Double(idx * 8000)
+                appendCandidate(Candidate(
+                    text: corr.word,
+                    consumedLength: totalRawLen,
+                    source: .pinyinPhrase,
+                    score: score
+                ))
             }
         }
 
@@ -530,10 +552,12 @@ public final class InputEngine {
                 appendCandidate(Candidate(text: hot, consumedLength: totalRawLen, source: .englishWord, score: score))
             }
 
-            // 4b. General English words (only rank high when input isn't valid Chinese & len >= 3, e.g. `token`, `hello`)
+            // 4b. General 20k English words + System UITextChecker fallback (handles `antigravity` or ANY English word in CN mode!)
             if !isValidSinglePinyin && cleanRaw.count >= 3 {
+                var matchedEnglish = false
                 for (idx, item) in lexicon.englishCompletions(prefix: cleanRaw, limit: 2).enumerated() {
                     let isExact = item.word == cleanRaw
+                    if isExact { matchedEnglish = true }
                     let display = lexicon.hotEnglishExact(for: item.word) ?? applyCasing(of: cleanRaw, to: item.word)
                     let score: Double
                     if isExact && looksLikeEnglish {
@@ -541,11 +565,26 @@ public final class InputEngine {
                     } else if isExact {
                         score = 135_000.0
                     } else if looksLikeEnglish && cleanRaw.count >= 4 {
-                        score = 240_000.0 - Double(idx * 8000)
+                        score = 260_000.0 - Double(idx * 8000)
                     } else {
                         score = 70_000.0 - Double(idx * 5000)
                     }
                     appendCandidate(Candidate(text: display, consumedLength: totalRawLen, source: .englishWord, score: score))
+                }
+                // Personal learned English words in Chinese mode
+                for item in habitStore.customEnglishMatches(prefix: cleanRaw, limit: 2) {
+                    let isExact = item.word == cleanRaw
+                    if isExact { matchedEnglish = true }
+                    let score = (isExact && looksLikeEnglish) ? 490_000.0 : 280_000.0
+                    appendCandidate(Candidate(text: item.word, consumedLength: totalRawLen, source: .englishWord, score: score))
+                }
+                // Arbitrary valid English word via system dictionary or long non-pinyin Latin string (>=6 broken chars like `antigravity`)
+                if !matchedEnglish && looksLikeEnglish && cleanRaw.count >= 4 {
+                    let range = NSRange(location: 0, length: (cleanRaw as NSString).length)
+                    let misspelled = textChecker.rangeOfMisspelledWord(in: cleanRaw, range: range, startingAt: 0, wrap: false, language: "en_US")
+                    if misspelled.location == NSNotFound || cleanRaw.count >= 6 {
+                        appendCandidate(Candidate(text: cleanRaw, consumedLength: totalRawLen, source: .englishWord, score: 440_000.0))
+                    }
                 }
             }
         }
@@ -644,6 +683,18 @@ public final class InputEngine {
                 }
             }
             if !matched {
+                // Local 2-syllable typo recovery inside long sentences (e.g. `dia`+`san` -> 第三, `zhang`+`ru` -> 张图)
+                if i + 1 < syllables.count,
+                   let recovered = TypoCorrector.correctTwoSyllableWindow(
+                       syllables[i],
+                       syllables[i + 1],
+                       lexicon: lexicon,
+                       habitStore: habitStore
+                   ) {
+                    output.append(recovered)
+                    i += 2
+                    continue
+                }
                 let syl = syllables[i]
                 if let ch = lexicon.singleChars[syl]?.first {
                     output.append(ch)

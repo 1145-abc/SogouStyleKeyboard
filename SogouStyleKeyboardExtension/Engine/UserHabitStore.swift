@@ -15,6 +15,18 @@ public final class UserHabitStore {
         var bigrams: [String: [String: HabitStat]] = [:]
         var customPinyinWords: [String: [String]] = [:]
         var customEnglishWords: [String: HabitStat] = [:]
+        var typoCorrections: [String: [String: HabitStat]] = [:]
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            unigrams = (try? c.decodeIfPresent([String: HabitStat].self, forKey: .unigrams)) ?? [:]
+            bigrams = (try? c.decodeIfPresent([String: [String: HabitStat]].self, forKey: .bigrams)) ?? [:]
+            customPinyinWords = (try? c.decodeIfPresent([String: [String]].self, forKey: .customPinyinWords)) ?? [:]
+            customEnglishWords = (try? c.decodeIfPresent([String: HabitStat].self, forKey: .customEnglishWords)) ?? [:]
+            typoCorrections = (try? c.decodeIfPresent([String: [String: HabitStat]].self, forKey: .typoCorrections)) ?? [:]
+        }
     }
 
     private var snapshot = Snapshot()
@@ -83,6 +95,35 @@ public final class UserHabitStore {
         lock.unlock()
 
         scheduleDebouncedSave()
+    }
+
+    public func recordTypoCorrection(mistypedCode: String, intendedWord: String) {
+        let code = mistypedCode.lowercased().replacingOccurrences(of: "'", with: "")
+        let word = intendedWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard code.count >= 3, code.count <= 16, !word.isEmpty else { return }
+        let now = Date().timeIntervalSince1970
+
+        lock.lock()
+        var map = snapshot.typoCorrections[code] ?? [:]
+        var stat = map[word] ?? HabitStat(count: 0, lastUsed: now)
+        stat.count += 1
+        stat.lastUsed = now
+        map[word] = stat
+        snapshot.typoCorrections[code] = pruneMapIfNeeded(map, maxEntries: 6)
+        lock.unlock()
+
+        scheduleDebouncedSave()
+    }
+
+    public func learnedTypoCorrections(for rawCode: String) -> [(word: String, score: Double)] {
+        let code = rawCode.lowercased().replacingOccurrences(of: "'", with: "")
+        guard code.count >= 3 else { return [] }
+        lock.lock()
+        let map = snapshot.typoCorrections[code]
+        lock.unlock()
+        guard let map = map else { return [] }
+        return map.map { (word: $0.key, score: weightedScore($0.value) * 3500.0) }
+            .sorted { $0.score > $1.score }
     }
 
     public func unigramBoost(for token: String) -> Double {

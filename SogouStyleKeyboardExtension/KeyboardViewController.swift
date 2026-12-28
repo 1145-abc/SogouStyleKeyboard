@@ -12,6 +12,7 @@ public final class KeyboardViewController: UIInputViewController {
     private let engine = InputEngine()
     private let handwritingRecognizer = HandwritingRecognizer()
 
+    private let rootContainer = UIView()
     private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterialDark))
     private let darkTintView = UIView()
     private let candidateBar = CandidateBarView()
@@ -47,6 +48,8 @@ public final class KeyboardViewController: UIInputViewController {
 
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        inputView?.allowsSelfSizing = true
+        ClipboardHistoryStore.shared.captureSystemPasteboardIfNeeded(hasFullAccess: hasFullAccess)
         reloadCustomization()
         refreshReturnKeyAppearance()
         if !engine.isComposing && activeHandwritingCandidates.isEmpty {
@@ -57,14 +60,16 @@ public final class KeyboardViewController: UIInputViewController {
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let bounds = view.bounds
+        let bounds = rootContainer.bounds
         guard bounds.width > 0 && bounds.height > 0 else { return }
 
-        blurView.frame = bounds
-        darkTintView.frame = bounds
+        blurView.frame = view.bounds
+        darkTintView.frame = view.bounds
 
         let barH = KeyboardTheme.candidateBarHeight
-        let bodyFrame = CGRect(x: 0, y: barH, width: bounds.width, height: max(0, bounds.height - barH))
+        // Keep exact 4-row height consistent across WeChat, Spotlight, and all host apps (fixes squished keys!)
+        let bodyH = max(196, bounds.height - barH)
+        let bodyFrame = CGRect(x: 0, y: barH, width: bounds.width, height: bodyH)
 
         candidateBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: barH)
         qwertyView.frame = bodyFrame
@@ -73,7 +78,7 @@ public final class KeyboardViewController: UIInputViewController {
         handwritingView.frame = bodyFrame
         drawerView.frame = bodyFrame
         expandedOverlay.frame = bodyFrame
-        symbolView.frame = bounds
+        symbolView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: barH + bodyH)
     }
 
     public override func textDidChange(_ textInput: UITextInput?) {
@@ -89,12 +94,7 @@ public final class KeyboardViewController: UIInputViewController {
 
     private func setupHierarchy() {
         view.backgroundColor = .clear
-
-        let initialHeight = KeyboardTheme.candidateBarHeight + CustomConfigStore.shared.config.heightPreset.rowsHeight
-        let hc = view.heightAnchor.constraint(equalToConstant: initialHeight)
-        hc.priority = UILayoutPriority(999)
-        hc.isActive = true
-        heightConstraint = hc
+        inputView?.allowsSelfSizing = true
 
         blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(blurView)
@@ -103,22 +103,41 @@ public final class KeyboardViewController: UIInputViewController {
         darkTintView.isUserInteractionEnabled = false
         view.addSubview(darkTintView)
 
-        view.addSubview(candidateBar)
-        view.addSubview(qwertyView)
+        // Pin a dedicated rootContainer with explicit height constraint (Apple-recommended pattern
+        // so WeChat & Spotlight never squish keyboard row aspect ratio!)
+        rootContainer.translatesAutoresizingMaskIntoConstraints = false
+        rootContainer.backgroundColor = .clear
+        view.addSubview(rootContainer)
+
+        let initialHeight = KeyboardTheme.candidateBarHeight + CustomConfigStore.shared.config.heightPreset.rowsHeight
+        let hc = rootContainer.heightAnchor.constraint(equalToConstant: initialHeight)
+        hc.priority = UILayoutPriority(999)
+        heightConstraint = hc
+
+        NSLayoutConstraint.activate([
+            rootContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            rootContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            rootContainer.topAnchor.constraint(equalTo: view.topAnchor),
+            rootContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            hc
+        ])
+
+        rootContainer.addSubview(candidateBar)
+        rootContainer.addSubview(qwertyView)
 
         overlayHandwritingCanvas.isTransparentOverlayMode = true
         overlayHandwritingCanvas.isHidden = true
-        view.addSubview(overlayHandwritingCanvas)
+        rootContainer.addSubview(overlayHandwritingCanvas)
 
-        view.addSubview(numpadView)
-        view.addSubview(handwritingView)
-        view.addSubview(symbolView)
+        rootContainer.addSubview(numpadView)
+        rootContainer.addSubview(handwritingView)
+        rootContainer.addSubview(symbolView)
 
         drawerView.isHidden = true
-        view.addSubview(drawerView)
+        rootContainer.addSubview(drawerView)
 
         expandedOverlay.isHidden = true
-        view.addSubview(expandedOverlay)
+        rootContainer.addSubview(expandedOverlay)
     }
 
     private func reloadCustomization() {
@@ -162,7 +181,7 @@ public final class KeyboardViewController: UIInputViewController {
         drawerView.onAction = { [weak self] action in
             self?.handleDrawerAction(action)
         }
-        drawerView.onInsertPresetPhrase = { [weak self] text in
+        drawerView.onInsertText = { [weak self] text in
             self?.handleDirectSymbolInsertion(text)
         }
         drawerView.onClose = { [weak self] in
@@ -433,8 +452,8 @@ public final class KeyboardViewController: UIInputViewController {
             reloadCustomization()
             flashToast("候选字体：\(Int(next)) pt")
 
-        case .presetPhrases:
-            drawerView.showPresetPhrasesList()
+        case .clipboardHistory:
+            drawerView.showClipboardPanel(hasFullAccess: hasFullAccess)
 
         case .handwritingPanel:
             setDrawerOpen(false)
@@ -450,19 +469,14 @@ public final class KeyboardViewController: UIInputViewController {
             if panelMode != .qwerty { applyPanelMode(.qwerty) }
             toggleOverlayHandwriting()
 
+        case .presetPhrases:
+            drawerView.showPresetPhrasesList()
+
         case .fuzzyPinyin:
             let next = !KeyboardSettings.shared.fuzzyPinyinEnabled
             KeyboardSettings.shared.fuzzyPinyinEnabled = next
             drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
             flashToast(next ? "已开启模糊音" : "已关闭模糊音")
-
-        case .backspaceMode:
-            let next: BackspaceSwipeLeftMode = (CustomConfigStore.shared.config.backspaceSwipeMode == .slideFastDelete)
-                ? .deleteToPunctuation
-                : .slideFastDelete
-            CustomConfigStore.shared.update { $0.backspaceSwipeMode = next }
-            drawerView.refreshState(isHandwritingPanel: panelMode == .handwriting, isOverlayEnabled: isOverlayHandwritingEnabled)
-            flashToast("退格左滑：\(next.displayName)")
         }
     }
 
