@@ -8,17 +8,16 @@ on:
       runner:
         description: "macOS Runner"
         required: false
-        default: "macos-15-intel"
+        default: "macos-latest"
         type: choice
         options:
-          - macos-15-intel
           - macos-latest
+          - macos-15-intel
           - macos-15
-          - macos-14
 
 jobs:
   build-ipa:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

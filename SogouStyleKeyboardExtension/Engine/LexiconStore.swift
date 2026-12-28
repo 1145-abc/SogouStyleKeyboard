@@ -24,8 +24,7 @@ public final class LexiconStore {
     public private(set) var validSyllables: Set<String> = []
     private var sortedSyllables: [String] = []
 
-    private var wordsCSVByPinyin: [String: String] = [:]
-    private var wordsFreqByPinyin: [String: Int] = [:]
+    private var wordsByPinyin: [String: (csv: String, freq: Int)] = [:]
     private var initialsIndex: [String: [LexiconWordEntry]] = [:]
 
     private var zhBigramsCSV: [String: String] = [:]
@@ -73,12 +72,12 @@ public final class LexiconStore {
 
     public func words(forPinyin pinyin: String) -> [LexiconWordEntry]? {
         phraseLock.lock()
-        let csv = wordsCSVByPinyin[pinyin]
-        let baseFreq = wordsFreqByPinyin[pinyin] ?? 1000
+        let entry = wordsByPinyin[pinyin]
         phraseLock.unlock()
-        guard let csv = csv else { return nil }
+        guard let entry = entry else { return nil }
 
-        let parts = csv.split(separator: ",")
+        let baseFreq = entry.freq
+        let parts = entry.csv.split(separator: ",")
         return parts.enumerated().map { idx, sub in
             let decayedFreq = max(10, baseFreq - idx * max(50, baseFreq / 10))
             return LexiconWordEntry(word: String(sub), pinyin: pinyin, frequency: decayedFreq)
@@ -275,11 +274,9 @@ public final class LexiconStore {
 
     private func loadZhWordsAsync(bundle: Bundle) {
         guard let content = readResource("zh_words", ext: "tsv", bundle: bundle) else { return }
-        var csvMap: [String: String] = [:]
-        var freqMap: [String: Int] = [:]
+        var map: [String: (csv: String, freq: Int)] = [:]
         var initMap: [String: [LexiconWordEntry]] = [:]
-        csvMap.reserveCapacity(32000)
-        freqMap.reserveCapacity(32000)
+        map.reserveCapacity(145000)
 
         var lineIdx = 0
         for line in content.split(whereSeparator: \.isNewline) {
@@ -288,10 +285,9 @@ public final class LexiconStore {
             let py = String(parts[0])
             let wordsCSV = String(parts[1])
             let freq = Int(parts[2]) ?? 100
-            csvMap[py] = wordsCSV
-            freqMap[py] = freq
+            map[py] = (wordsCSV, freq)
 
-            if lineIdx < 38000 {
+            if lineIdx < 42000 {
                 var initials = ""
                 var sylCount = 0
                 for syl in py.split(separator: " ") {
@@ -314,8 +310,7 @@ public final class LexiconStore {
         }
 
         phraseLock.lock()
-        wordsCSVByPinyin = csvMap
-        wordsFreqByPinyin = freqMap
+        wordsByPinyin = map
         initialsIndex = initMap
         phraseLock.unlock()
     }

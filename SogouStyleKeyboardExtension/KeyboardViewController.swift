@@ -9,6 +9,25 @@ public final class KeyboardViewController: UIInputViewController {
         case handwriting
     }
 
+    /// Smart auto-pairing brackets & quotes: typing opening bracket inserts pair and moves cursor right into the middle!
+    private static let autoPairMap: [String: String] = [
+        "（": "）",
+        "(": ")",
+        "【": "】",
+        "[": "]",
+        "「": "」",
+        "『": "』",
+        "《": "》",
+        "〈": "〉",
+        "{": "}",
+        "“": "”",
+        "‘": "’"
+    ]
+    private static let closingPairChars: Set<String> = Set(autoPairMap.values)
+    private static let prePairedSymbols: Set<String> = [
+        "（）", "()", "【】", "[]", "「」", "『』", "《》", "〈〉", "{}", "“”", "‘’"
+    ]
+
     private let engine = InputEngine()
     private let handwritingRecognizer = HandwritingRecognizer()
 
@@ -838,7 +857,19 @@ public final class KeyboardViewController: UIInputViewController {
             applyEnglishAutoCapitalizationIfNeeded()
             applySnapshot(snap)
         } else {
-            deleteBackwardFast()
+            // Smart empty-pair delete: hitting Backspace inside empty `（|）` or `(|)` deletes BOTH brackets cleanly!
+            if let beforeLast = cachedDocContext.last,
+               let expectedClosing = Self.autoPairMap[String(beforeLast)],
+               let afterFirst = textDocumentProxy.documentContextAfterInput?.first,
+               String(afterFirst) == expectedClosing {
+                suppressTextDidChangeUntil = CFAbsoluteTimeGetCurrent() + 0.16
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
+                textDocumentProxy.deleteBackward()
+                textDocumentProxy.deleteBackward()
+                if !cachedDocContext.isEmpty { cachedDocContext.removeLast() }
+            } else {
+                deleteBackwardFast()
+            }
             applyEnglishAutoCapitalizationIfNeeded()
             let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
             applySnapshot(snap)
@@ -998,6 +1029,46 @@ public final class KeyboardViewController: UIInputViewController {
         } else if engine.isComposing {
             commitTopIfComposing()
         }
+
+        // 1. Opening bracket / quote -> auto-insert full pair and move cursor straight into the middle!
+        if let closing = Self.autoPairMap[symbol] {
+            suppressTextDidChangeUntil = CFAbsoluteTimeGetCurrent() + 0.16
+            textDocumentProxy.insertText(symbol + closing)
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+            cachedDocContext = String((cachedDocContext + symbol).suffix(36))
+            applyEnglishAutoCapitalizationIfNeeded()
+            let snap = engine.notifyDirectInsertion(symbol, documentContextBefore: cachedDocContext)
+            applySnapshot(snap)
+            return
+        }
+
+        // 2. Pre-paired bracket symbol (e.g. "（）", "()", "【】") -> insert and move cursor into the middle!
+        if Self.prePairedSymbols.contains(symbol) {
+            suppressTextDidChangeUntil = CFAbsoluteTimeGetCurrent() + 0.16
+            textDocumentProxy.insertText(symbol)
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+            if let firstCh = symbol.first {
+                cachedDocContext = String((cachedDocContext + String(firstCh)).suffix(36))
+            }
+            applyEnglishAutoCapitalizationIfNeeded()
+            let snap = engine.notifyDirectInsertion(symbol, documentContextBefore: cachedDocContext)
+            applySnapshot(snap)
+            return
+        }
+
+        // 3. Smart closing overtype: if cursor is already right before the same closing bracket, step over it!
+        if Self.closingPairChars.contains(symbol),
+           let afterFirst = textDocumentProxy.documentContextAfterInput?.first,
+           String(afterFirst) == symbol {
+            suppressTextDidChangeUntil = CFAbsoluteTimeGetCurrent() + 0.16
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
+            cachedDocContext = String((cachedDocContext + symbol).suffix(36))
+            applyEnglishAutoCapitalizationIfNeeded()
+            let snap = engine.notifyDirectInsertion(symbol, documentContextBefore: cachedDocContext)
+            applySnapshot(snap)
+            return
+        }
+
         insertTextFast(symbol)
         applyEnglishAutoCapitalizationIfNeeded()
         let snap = engine.notifyDirectInsertion(symbol, documentContextBefore: cachedDocContext)
