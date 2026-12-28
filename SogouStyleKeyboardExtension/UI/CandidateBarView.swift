@@ -1,37 +1,56 @@
 import UIKit
 
-/// Zero-delay UIScrollView so tapping candidate words & predictions fires immediately (0ms instead of 150ms scroll delay)
-/// while dragging horizontally still scrolls smoothly!
-private final class FastTouchScrollView: UIScrollView {
+/// Pure UIScrollView with ZERO UIControl subviews inside:
+/// - Horizontal dragging starts on the very first pixel at native 120Hz (never fights UIButton!)
+/// - Tapping any candidate highlights immediately on touch-down and commits on lift in 0ms!
+private final class CandidateScrollView: UIScrollView {
+    var onTouchDownPoint: ((CGPoint) -> Void)?
+    var onTouchClear: (() -> Void)?
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         delaysContentTouches = false
         canCancelContentTouches = true
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        alwaysBounceHorizontal = true
+        isDirectionalLockEnabled = true
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        delaysContentTouches = false
-        canCancelContentTouches = true
     }
 
-    override func touchesShouldCancel(in view: UIView) -> Bool {
-        return true
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        if let pt = touches.first?.location(in: self) {
+            onTouchDownPoint?(pt)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        onTouchClear?()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        onTouchClear?()
     }
 }
 
-/// Ultra-clean, ZERO-LAG, ZERO-ANIMATION candidate & prediction bar:
-/// - `FastTouchScrollView` (`delaysContentTouches = false`) -> 0ms candidate & prediction taps!
-/// - Generous 46pt edge-to-edge hit targets for left drawer icon & right expand/dismiss icon!
-/// - Cached SF Symbol icons & measured text widths -> zero allocation / zero `layoutIfNeeded` thrash per keystroke!
-public final class CandidateBarView: UIView {
+/// Ultra-responsive 120Hz candidate & prediction bar:
+/// - Full-height scrollable strip (`y = 0..52pt`, zero dead zone on top composing label!)
+/// - Pure UILabel pool (up to 36 candidates) + single UITapGestureRecognizer -> zero scroll/tap conflict!
+/// - Generous 44×52pt left/right icon hit areas inset 4pt clear of iOS 27 curved Liquid Glass corners!
+/// - Cached SF Symbol icons & measured word widths -> zero layout thrash per keystroke!
+public final class CandidateBarView: UIView, UIScrollViewDelegate {
 
     public var onSelectCandidate: ((Candidate) -> Void)?
     public var onToggleDrawer: (() -> Void)?
     public var onToggleExpandCandidates: (() -> Void)?
     public var onDismissKeyboard: (() -> Void)?
 
-    // Cached SF Symbol images (never re-allocated per keystroke!)
     private static let menuClosedIcon = UIImage(
         systemName: "chevron.down.circle",
         withConfiguration: UIImage.SymbolConfiguration(pointSize: 18.5, weight: .regular)
@@ -59,12 +78,14 @@ public final class CandidateBarView: UIView {
 
     private let menuButton = UIButton(type: .custom)
     private let composingLabel = UILabel()
-    private let scrollView = FastTouchScrollView()
+    private let scrollView = CandidateScrollView()
+    private let touchHighlightPill = UIView()
     private let rightButton = UIButton(type: .custom)
     private let bottomSeparator = UIView()
 
-    private let maxPooledButtons = 22
-    private var pooledButtons: [UIButton] = []
+    private let maxPooledLabels = 36
+    private var pooledLabels: [UILabel] = []
+    private var itemRanges: [(minX: CGFloat, maxX: CGFloat)] = []
 
     private var candidates: [Candidate] = []
     private var isExpanded: Bool = false
@@ -72,7 +93,7 @@ public final class CandidateBarView: UIView {
     private var isShowingPredictions: Bool = true
     private var isOverlayActive: Bool = false
     private var lastHasTopStrip: Bool = false
-    private var lastRightIconMode: Int = -1 // 0=dismiss, 1=expand, 2=collapse
+    private var lastRightIconMode: Int = -1
 
     private var widthCache: [String: CGFloat] = [:]
     private var cachedFontSize: CGFloat = 19.0
@@ -92,14 +113,37 @@ public final class CandidateBarView: UIView {
     private func setupView() {
         backgroundColor = .clear
 
-        menuButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.85)
-        menuButton.setImage(Self.menuClosedIcon, for: .normal)
-        menuButton.adjustsImageWhenHighlighted = false
-        menuButton.addTarget(self, action: #selector(handleIconTouchDown(_:)), for: .touchDown)
-        menuButton.addTarget(self, action: #selector(handleIconTouchReset(_:)), for: [.touchUpOutside, .touchCancel, .touchDragExit])
-        menuButton.addTarget(self, action: #selector(handleMenuTap), for: .touchUpInside)
-        addSubview(menuButton)
+        // Scroll view spans FULL height between left & right icon buttons so swiping anywhere scrolls smoothly!
+        scrollView.delegate = self
+        addSubview(scrollView)
 
+        touchHighlightPill.layer.cornerRadius = 7
+        touchHighlightPill.isHidden = true
+        touchHighlightPill.isUserInteractionEnabled = false
+        scrollView.addSubview(touchHighlightPill)
+
+        for _ in 0..<maxPooledLabels {
+            let lbl = UILabel()
+            lbl.isHidden = true
+            lbl.isUserInteractionEnabled = false
+            lbl.textAlignment = .center
+            lbl.lineBreakMode = .byClipping
+            scrollView.addSubview(lbl)
+            pooledLabels.append(lbl)
+        }
+
+        let tapGR = UITapGestureRecognizer(target: self, action: #selector(handleScrollTap(_:)))
+        tapGR.cancelsTouchesInView = false
+        scrollView.addGestureRecognizer(tapGR)
+
+        scrollView.onTouchDownPoint = { [weak self] pt in
+            self?.highlightItem(at: pt)
+        }
+        scrollView.onTouchClear = { [weak self] in
+            self?.clearHighlightPill()
+        }
+
+        // Composing label floats transparently above candidate text without blocking scroll touches!
         composingLabel.font = .systemFont(ofSize: CustomConfigStore.shared.config.composingFontSize, weight: .regular)
         composingLabel.textColor = KeyboardTheme.secondaryHintText
         composingLabel.lineBreakMode = .byTruncatingHead
@@ -107,22 +151,13 @@ public final class CandidateBarView: UIView {
         composingLabel.isUserInteractionEnabled = false
         addSubview(composingLabel)
 
-        scrollView.showsHorizontalScrollIndicator = false
-        scrollView.showsVerticalScrollIndicator = false
-        scrollView.alwaysBounceHorizontal = true
-        addSubview(scrollView)
-
-        for i in 0..<maxPooledButtons {
-            let btn = UIButton(type: .custom)
-            btn.tag = i
-            btn.isHidden = true
-            btn.adjustsImageWhenHighlighted = false
-            btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
-            btn.setTitleColor(KeyboardTheme.mutedText, for: .highlighted)
-            btn.addTarget(self, action: #selector(handleCandidateTap(_:)), for: .touchUpInside)
-            scrollView.addSubview(btn)
-            pooledButtons.append(btn)
-        }
+        menuButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.85)
+        menuButton.setImage(Self.menuClosedIcon, for: .normal)
+        menuButton.adjustsImageWhenHighlighted = false
+        menuButton.addTarget(self, action: #selector(handleIconTouchDown(_:)), for: .touchDown)
+        menuButton.addTarget(self, action: #selector(handleIconTouchReset(_:)), for: [.touchUpOutside, .touchCancel, .touchDragExit])
+        menuButton.addTarget(self, action: #selector(handleMenuTap), for: .touchUpInside)
+        addSubview(menuButton)
 
         rightButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.78)
         rightButton.setImage(Self.rightDismissIcon, for: .normal)
@@ -151,16 +186,19 @@ public final class CandidateBarView: UIView {
             composingLabel.textColor = KeyboardTheme.secondaryHintText
             rightButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.78)
             bottomSeparator.backgroundColor = KeyboardTheme.separatorColor.withAlphaComponent(0.05)
+            touchHighlightPill.backgroundColor = KeyboardTheme.effectiveIsDark
+                ? UIColor(white: 1.0, alpha: 0.14)
+                : UIColor(white: 0.0, alpha: 0.08)
             setDrawerOpen(isDrawerOpen, overlayActive: isOverlayActive)
             applyCandidatesToPool()
-            layoutPooledCandidateButtons()
+            layoutPooledCandidateLabels()
         }
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
         layoutCoreFrames()
-        layoutPooledCandidateButtons()
+        layoutPooledCandidateLabels()
     }
 
     private func layoutCoreFrames() {
@@ -168,24 +206,27 @@ public final class CandidateBarView: UIView {
         let h = bounds.height
         guard w > 0 && h > 0 else { return }
 
-        // Generous 46pt touch targets on left & right (never missed near curved Liquid Glass corners!)
-        let leftW: CGFloat = 46
-        let rightW: CGFloat = 46
+        // Inset 4pt clear of iOS 27's rounded top glass bezel, generous 44pt width & full height!
+        let sideInset: CGFloat = 4
+        let iconW: CGFloat = 44
+        let topPad: CGFloat = 4
         let hasTopStrip = !composingLabel.isHidden
         lastHasTopStrip = hasTopStrip
 
-        menuButton.frame = CGRect(x: 0, y: 0, width: leftW, height: h)
-        rightButton.frame = CGRect(x: w - rightW, y: 0, width: rightW, height: h)
+        menuButton.frame = CGRect(x: sideInset, y: topPad, width: iconW, height: max(28, h - topPad))
+        rightButton.frame = CGRect(x: w - sideInset - iconW, y: topPad, width: iconW, height: max(28, h - topPad))
+
+        let scrollX = sideInset + iconW
+        let scrollW = max(0, w - (sideInset + iconW) * 2)
+        // Full-height scrollView so swiping ANYWHERE vertically scrolls candidates effortlessly!
+        scrollView.frame = CGRect(x: scrollX, y: 0, width: scrollW, height: h)
 
         if hasTopStrip {
             let compH = max(13, CustomConfigStore.shared.config.composingFontSize + 2)
-            composingLabel.frame = CGRect(x: leftW + 2, y: 1, width: max(0, w - leftW - rightW - 4), height: compH)
-            scrollView.frame = CGRect(x: leftW - 2, y: compH, width: max(0, w - leftW - rightW + 4), height: max(20, h - compH - 1))
-        } else {
-            scrollView.frame = CGRect(x: leftW - 2, y: 0, width: max(0, w - leftW - rightW + 4), height: h - 1)
+            composingLabel.frame = CGRect(x: scrollX + 4, y: topPad, width: max(0, scrollW - 8), height: compH)
         }
 
-        bottomSeparator.frame = CGRect(x: 14, y: h - 0.5, width: max(0, w - 28), height: 0.5)
+        bottomSeparator.frame = CGRect(x: 16, y: h - 0.5, width: max(0, w - 32), height: 0.5)
     }
 
     public func setDrawerOpen(_ open: Bool, overlayActive: Bool) {
@@ -212,7 +253,7 @@ public final class CandidateBarView: UIView {
             composingLabel.isHidden = false
             if wasHidden {
                 layoutCoreFrames()
-                layoutPooledCandidateButtons()
+                layoutPooledCandidateLabels()
             }
         }
     }
@@ -221,6 +262,7 @@ public final class CandidateBarView: UIView {
         UIView.performWithoutAnimation {
             candidates = snapshot.candidates
             isShowingPredictions = snapshot.isShowingPredictions
+            clearHighlightPill()
 
             let shouldShowComposing = !snapshot.composingDisplay.isEmpty
             composingLabel.text = shouldShowComposing ? snapshot.composingDisplay : nil
@@ -234,7 +276,7 @@ public final class CandidateBarView: UIView {
             if scrollView.contentOffset.x != 0 {
                 scrollView.setContentOffset(.zero, animated: false)
             }
-            layoutPooledCandidateButtons()
+            layoutPooledCandidateLabels()
         }
     }
 
@@ -242,6 +284,8 @@ public final class CandidateBarView: UIView {
         UIView.performWithoutAnimation {
             candidates = hwCandidates
             isShowingPredictions = false
+            clearHighlightPill()
+
             let shouldShow = !statusHint.isEmpty
             composingLabel.text = shouldShow ? statusHint : nil
             composingLabel.isHidden = !shouldShow
@@ -253,38 +297,38 @@ public final class CandidateBarView: UIView {
             if scrollView.contentOffset.x != 0 {
                 scrollView.setContentOffset(.zero, animated: false)
             }
-            layoutPooledCandidateButtons()
+            layoutPooledCandidateLabels()
         }
     }
 
     private func applyCandidatesToPool() {
-        let count = min(candidates.count, maxPooledButtons)
+        let count = min(candidates.count, maxPooledLabels)
         let accentColor = KeyboardTheme.candidateAccent
         let customColor = KeyboardTheme.effectiveIsDark
             ? UIColor(red: 0.96, green: 0.82, blue: 0.45, alpha: 1.0)
             : UIColor(red: 0.72, green: 0.44, blue: 0.04, alpha: 1.0)
         let normalColor = isShowingPredictions ? KeyboardTheme.predictionTint : KeyboardTheme.primaryText
 
-        for i in 0..<maxPooledButtons {
-            let btn = pooledButtons[i]
+        for i in 0..<maxPooledLabels {
+            let lbl = pooledLabels[i]
             if i < count {
                 let cand = candidates[i]
-                btn.isHidden = false
-                if btn.currentTitle != cand.displayText {
-                    btn.setTitle(cand.displayText, for: .normal)
+                lbl.isHidden = false
+                if lbl.text != cand.displayText {
+                    lbl.text = cand.displayText
                 }
                 let isPrimaryFirst = (i == 0 && !isShowingPredictions)
-                btn.titleLabel?.font = isPrimaryFirst ? cachedPrimaryFont : cachedRegularFont
+                lbl.font = isPrimaryFirst ? cachedPrimaryFont : cachedRegularFont
 
                 if isPrimaryFirst || cand.source == .punctuation {
-                    btn.setTitleColor(accentColor, for: .normal)
+                    lbl.textColor = accentColor
                 } else if cand.source == .customPhrase {
-                    btn.setTitleColor(customColor, for: .normal)
+                    lbl.textColor = customColor
                 } else {
-                    btn.setTitleColor(normalColor, for: .normal)
+                    lbl.textColor = normalColor
                 }
-            } else if !btn.isHidden {
-                btn.isHidden = true
+            } else if !lbl.isHidden {
+                lbl.isHidden = true
             }
         }
     }
@@ -301,22 +345,58 @@ public final class CandidateBarView: UIView {
         return w
     }
 
-    private func layoutPooledCandidateButtons() {
+    private func layoutPooledCandidateLabels() {
         let h = scrollView.bounds.height
         guard h > 0 else { return }
 
-        let count = min(candidates.count, maxPooledButtons)
+        let count = min(candidates.count, maxPooledLabels)
+        let hasTopStrip = !composingLabel.isHidden
+        let labelY: CGFloat = hasTopStrip ? max(16, CustomConfigStore.shared.config.composingFontSize + 5) : 4
+        let labelH = max(24, h - labelY - 1)
+
+        itemRanges.removeAll(keepingCapacity: true)
         var x: CGFloat = 2
         let gap: CGFloat = 4
 
         for i in 0..<count {
-            let btn = pooledButtons[i]
+            let lbl = pooledLabels[i]
             let textW = measuredWidth(for: candidates[i].displayText)
-            let btnW = max(textW + 20, 40)
-            btn.frame = CGRect(x: x, y: 0, width: btnW, height: h)
-            x += btnW + gap
+            let itemW = max(textW + 20, 40)
+            lbl.frame = CGRect(x: x, y: labelY, width: itemW, height: labelH)
+            itemRanges.append((x, x + itemW))
+            x += itemW + gap
         }
-        scrollView.contentSize = CGSize(width: max(x + 8, scrollView.bounds.width), height: h)
+        scrollView.contentSize = CGSize(width: max(x + 12, scrollView.bounds.width), height: h)
+    }
+
+    private func indexAtScrollX(_ x: CGFloat) -> Int? {
+        for (idx, range) in itemRanges.enumerated() {
+            if x >= range.minX - 2 && x <= range.maxX + 2 {
+                return idx
+            }
+        }
+        return nil
+    }
+
+    private func highlightItem(at pt: CGPoint) {
+        guard let idx = indexAtScrollX(pt.x), idx < candidates.count else {
+            clearHighlightPill()
+            return
+        }
+        let f = pooledLabels[idx].frame
+        touchHighlightPill.backgroundColor = KeyboardTheme.effectiveIsDark
+            ? UIColor(white: 1.0, alpha: 0.14)
+            : UIColor(white: 0.0, alpha: 0.08)
+        touchHighlightPill.frame = f.insetBy(dx: 2, dy: 3)
+        touchHighlightPill.isHidden = false
+    }
+
+    private func clearHighlightPill() {
+        touchHighlightPill.isHidden = true
+    }
+
+    public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        clearHighlightPill()
     }
 
     private func updateRightIcon() {
@@ -336,19 +416,20 @@ public final class CandidateBarView: UIView {
         }
     }
 
+    @objc private func handleScrollTap(_ gr: UITapGestureRecognizer) {
+        let pt = gr.location(in: scrollView)
+        clearHighlightPill()
+        guard let idx = indexAtScrollX(pt.x), idx < candidates.count else { return }
+        KeyCapButton.hideGlobalCallout()
+        onSelectCandidate?(candidates[idx])
+    }
+
     @objc private func handleIconTouchDown(_ sender: UIButton) {
         sender.alpha = 0.42
     }
 
     @objc private func handleIconTouchReset(_ sender: UIButton) {
         sender.alpha = 1.0
-    }
-
-    @objc private func handleCandidateTap(_ sender: UIButton) {
-        let idx = sender.tag
-        guard idx >= 0 && idx < candidates.count else { return }
-        KeyCapButton.hideGlobalCallout()
-        onSelectCandidate?(candidates[idx])
     }
 
     @objc private func handleMenuTap() {
@@ -369,13 +450,15 @@ public final class CandidateBarView: UIView {
 }
 
 /// Overlay grid displaying all current candidates when user taps the expand chevron.
+/// Uses pure UILabel tiles + UITapGestureRecognizer inside UIScrollView for 120Hz smooth scrolling & 0ms tapping.
 public final class ExpandedCandidatesOverlayView: UIView {
     public var onSelectCandidate: ((Candidate) -> Void)?
     public var onClose: (() -> Void)?
 
-    private let scrollView = FastTouchScrollView()
+    private let scrollView = UIScrollView()
     private let gridContainer = UIView()
     private var candidates: [Candidate] = []
+    private var tileFrames: [CGRect] = []
     private var lastBuiltWidth: CGFloat = 0
     private var needsGridRebuild: Bool = false
 
@@ -383,8 +466,13 @@ public final class ExpandedCandidatesOverlayView: UIView {
         super.init(frame: frame)
         backgroundColor = KeyboardTheme.panelOverlaySurface
         scrollView.alwaysBounceVertical = true
+        scrollView.delaysContentTouches = false
+        scrollView.canCancelContentTouches = true
         addSubview(scrollView)
         scrollView.addSubview(gridContainer)
+
+        let tapGR = UITapGestureRecognizer(target: self, action: #selector(handleGridTap(_:)))
+        scrollView.addGestureRecognizer(tapGR)
     }
 
     public func refreshThemeColors() {
@@ -418,6 +506,7 @@ public final class ExpandedCandidatesOverlayView: UIView {
         needsGridRebuild = false
 
         gridContainer.subviews.forEach { $0.removeFromSuperview() }
+        tileFrames.removeAll(keepingCapacity: true)
 
         let fontSize = max(15.0, min(23.0, CustomConfigStore.shared.config.candidateFontSize))
         let font = UIFont.systemFont(ofSize: fontSize, weight: .regular)
@@ -427,24 +516,25 @@ public final class ExpandedCandidatesOverlayView: UIView {
         var x = padding
         var y = padding
 
-        for (index, cand) in candidates.enumerated() {
+        for cand in candidates {
             let textW = ceil((cand.displayText as NSString).size(withAttributes: [.font: font]).width)
             let itemW = min(max(textW + 24, 48), w - padding * 2)
             if x + itemW > w - padding {
                 x = padding
                 y += rowHeight + gap
             }
-            let btn = UIButton(type: .custom)
-            btn.tag = index
-            btn.frame = CGRect(x: x, y: y, width: itemW, height: rowHeight)
-            btn.setTitle(cand.displayText, for: .normal)
-            btn.setTitleColor(KeyboardTheme.primaryText, for: .normal)
-            btn.setTitleColor(KeyboardTheme.mutedText, for: .highlighted)
-            btn.titleLabel?.font = font
-            btn.backgroundColor = KeyboardTheme.keyNormalFill
-            btn.layer.cornerRadius = 7.5
-            btn.addTarget(self, action: #selector(handleTap(_:)), for: .touchUpInside)
-            gridContainer.addSubview(btn)
+            let rect = CGRect(x: x, y: y, width: itemW, height: rowHeight)
+            let lbl = UILabel(frame: rect)
+            lbl.text = cand.displayText
+            lbl.textColor = KeyboardTheme.primaryText
+            lbl.font = font
+            lbl.textAlignment = .center
+            lbl.backgroundColor = KeyboardTheme.keyNormalFill
+            lbl.layer.cornerRadius = 7.5
+            lbl.clipsToBounds = true
+            lbl.isUserInteractionEnabled = false
+            gridContainer.addSubview(lbl)
+            tileFrames.append(rect)
             x += itemW + gap
         }
 
@@ -453,10 +543,13 @@ public final class ExpandedCandidatesOverlayView: UIView {
         scrollView.contentSize = CGSize(width: w, height: totalHeight)
     }
 
-    @objc private func handleTap(_ sender: UIButton) {
-        let idx = sender.tag
-        guard idx >= 0 && idx < candidates.count else { return }
-        onSelectCandidate?(candidates[idx])
-        onClose?()
+    @objc private func handleGridTap(_ gr: UITapGestureRecognizer) {
+        let pt = gr.location(in: gridContainer)
+        for (idx, rect) in tileFrames.enumerated() where rect.contains(pt) {
+            guard idx < candidates.count else { return }
+            onSelectCandidate?(candidates[idx])
+            onClose?()
+            return
+        }
     }
 }

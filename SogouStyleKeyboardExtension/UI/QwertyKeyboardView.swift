@@ -79,11 +79,43 @@ public final class QwertyKeyboardView: UIView {
     private let langButton = KeyCapButton()
     private let returnButton = KeyCapButton()
 
+    private final class TouchSession {
+        var key: KeyCapButton
+        var startPoint: CGPoint
+        var startTime: CFAbsoluteTime
+        var gesture: KeyVisualGesture = .primary
+        var didFlush: Bool = false
+        var isSwipeLeftClearActive: Bool = false
+        var isTrackpadActive: Bool = false
+        var lastX: CGFloat
+        var accumX: CGFloat = 0
+        var totalSteps: Int = 0
+        var repeatCount: Int = 0
+        var longPressTimer: Timer?
+        var repeatTimer: Timer?
+
+        init(key: KeyCapButton, startPoint: CGPoint, startTime: CFAbsoluteTime) {
+            self.key = key
+            self.startPoint = startPoint
+            self.startTime = startTime
+            self.lastX = startPoint.x
+        }
+
+        func cancelTimers() {
+            longPressTimer?.invalidate()
+            longPressTimer = nil
+            repeatTimer?.invalidate()
+            repeatTimer = nil
+        }
+    }
+
     private var currentShiftState: ShiftState = .lowercase
     private var currentLanguageMode: InputLanguageMode = .chinese
     private var isComposingPinyin: Bool = false
     private var hasAppliedLanguageAppearance: Bool = false
     private var allInteractiveButtons: [KeyCapButton] = []
+    private var activeTouches: [ObjectIdentifier: TouchSession] = [:]
+    private var lastShiftTapTimestamp: CFAbsoluteTime = 0
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -99,23 +131,37 @@ public final class QwertyKeyboardView: UIView {
         applyCustomConfig(CustomConfigStore.shared.config)
     }
 
+    deinit {
+        for session in activeTouches.values {
+            session.cancelTimers()
+        }
+    }
+
+    /// Unified multi-touch routing: QwertyKeyboardView itself handles ALL concurrent touches cleanly
+    /// (zero UIControl single-touch conflicts, zero inter-key dead zones, instant two-thumb rollover!).
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard !isHidden, isUserInteractionEnabled, alpha > 0.01, bounds.contains(point) else {
             return nil
         }
-        // 1. Direct hit on any key button
+        // Preserve outer 6pt screen-edge anti-mistouch guard on Row 2
+        if let firstR2 = row2Buttons.first,
+           point.y >= firstR2.frame.minY && point.y <= firstR2.frame.maxY,
+           (point.x < 6 || point.x > bounds.width - 6) {
+            return nil
+        }
+        return self
+    }
+
+    public func keyButton(at point: CGPoint) -> KeyCapButton? {
+        return nearestKey(to: point, maxGapDistance: 24.0)
+    }
+
+    private func nearestKey(to point: CGPoint, maxGapDistance: CGFloat = 32.0) -> KeyCapButton? {
         for btn in allInteractiveButtons where !btn.isHidden && btn.frame.contains(point) {
             return btn
         }
-        // 2. Preserve outer 8pt screen-edge anti-mistouch guard on Row 2
-        if let firstR2 = row2Buttons.first,
-           point.y >= firstR2.frame.minY && point.y <= firstR2.frame.maxY,
-           (point.x < 8 || point.x > bounds.width - 8) {
-            return nil
-        }
-        // 3. Snap gap touches (horizontal 5pt / vertical 10pt gaps) to nearest key -> ZERO dropped letters!
         var bestBtn: KeyCapButton?
-        var bestDistSq: CGFloat = 22.0 * 22.0
+        var bestDistSq: CGFloat = maxGapDistance * maxGapDistance
         for btn in allInteractiveButtons where !btn.isHidden {
             let f = btn.frame
             let dx = max(0, max(f.minX - point.x, point.x - f.maxX))
@@ -126,11 +172,320 @@ public final class QwertyKeyboardView: UIView {
                 bestBtn = btn
             }
         }
-        return bestBtn ?? super.hitTest(point, with: event)
+        return bestBtn
     }
 
-    public func keyButton(at point: CGPoint) -> KeyCapButton? {
-        return hitTest(point, with: nil) as? KeyCapButton
+    // MARK: - Unified Multi-Touch Engine (Native iOS / Sogou Feel)
+
+    public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let now = CFAbsoluteTimeGetCurrent()
+        let cfg = CustomConfigStore.shared.config
+
+        for touch in touches {
+            let pt = touch.location(in: self)
+            guard let btn = nearestKey(to: pt) else { continue }
+
+            // Instant two-thumb rollover: commit any previously held primary standard key BEFORE starting this key!
+            for other in activeTouches.values where other.key !== btn && !other.didFlush && other.key.behavior == .standard && other.gesture == .primary {
+                flushSessionForRollover(other)
+            }
+
+            let id = ObjectIdentifier(touch)
+            let session = TouchSession(key: btn, startPoint: pt, startTime: now)
+            activeTouches[id] = session
+
+            btn.setExternalVisualState(pressed: true, gesture: .primary)
+            KeyCapButton.triggerGlobalLightHaptic()
+
+            switch btn.behavior {
+            case .standard:
+                if btn.showsPopup && !btn.primaryTitle.isEmpty {
+                    btn.showExternalCallout(text: btn.primaryTitle, accented: false)
+                }
+                let hasLongPress = !btn.longPressCardOptions.isEmpty || (btn.onLongPress != nil) || (btn.secondaryOutput != nil && btn.onSecondary != nil)
+                if hasLongPress {
+                    let dur = max(0.22, min(0.55, cfg.longPressDuration))
+                    session.longPressTimer = Timer.scheduledTimer(withTimeInterval: dur, repeats: false) { [weak self, weak session] _ in
+                        guard let self = self, let session = session, !session.didFlush, session.gesture == .primary else { return }
+                        if session.key.presentExternalLongPressCard() {
+                            session.gesture = .longPressCard
+                        }
+                    }
+                }
+
+            case .backspace:
+                KeyCapButton.hideGlobalCallout()
+                session.longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.28, repeats: false) { [weak self, weak session] _ in
+                    guard let self = self, let session = session, !session.isSwipeLeftClearActive else { return }
+                    self.startBackspaceRepeat(for: session)
+                }
+
+            case .spaceTrackpad:
+                KeyCapButton.hideGlobalCallout()
+                session.longPressTimer = Timer.scheduledTimer(withTimeInterval: 0.22, repeats: false) { [weak self, weak session] _ in
+                    guard let self = self, let session = session else { return }
+                    self.enterTrackpadMode(for: session)
+                }
+
+            case .shift:
+                KeyCapButton.hideGlobalCallout()
+            }
+        }
+    }
+
+    public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let now = CFAbsoluteTimeGetCurrent()
+        let cfg = CustomConfigStore.shared.config
+        let threshold = max(14.0, min(32.0, cfg.swipeThreshold))
+
+        for touch in touches {
+            let id = ObjectIdentifier(touch)
+            guard let session = activeTouches[id], !session.didFlush else { continue }
+            let pt = touch.location(in: self)
+
+            if session.gesture == .longPressCard {
+                session.key.updateExternalCardSelection(in: self, point: pt)
+                continue
+            }
+
+            let dx = pt.x - session.startPoint.x
+            let dy = pt.y - session.startPoint.y
+
+            switch session.key.behavior {
+            case .standard:
+                let verticalDominant = abs(dy) > abs(dx) * 1.2
+                if dy <= -threshold && verticalDominant && session.key.secondaryOutput != nil && session.key.onSecondary != nil {
+                    if session.gesture != .swipeUp {
+                        session.cancelTimers()
+                        session.gesture = .swipeUp
+                        session.key.setExternalVisualState(pressed: true, gesture: .swipeUp)
+                        KeyCapButton.triggerGlobalSelectionHaptic()
+                        if let sec = session.key.secondaryOutput, session.key.showsPopup {
+                            session.key.showExternalCallout(text: sec, accented: true)
+                        }
+                    }
+                } else if dy >= threshold && verticalDominant && cfg.enableSwipeDown && session.key.swipeDownOutput != nil && session.key.onSwipeDown != nil {
+                    if session.gesture != .swipeDown {
+                        session.cancelTimers()
+                        session.gesture = .swipeDown
+                        session.key.setExternalVisualState(pressed: true, gesture: .swipeDown)
+                        KeyCapButton.triggerGlobalSelectionHaptic()
+                        if let down = session.key.swipeDownOutput, session.key.showsPopup {
+                            session.key.showExternalCallout(text: down, accented: true)
+                        }
+                    }
+                } else if abs(dy) < threshold * 0.55 && (session.gesture == .swipeUp || session.gesture == .swipeDown) {
+                    session.gesture = .primary
+                    session.key.setExternalVisualState(pressed: true, gesture: .primary)
+                    if session.key.showsPopup && !session.key.primaryTitle.isEmpty {
+                        session.key.showExternalCallout(text: session.key.primaryTitle, accented: false)
+                    }
+                } else if session.gesture == .primary && session.key.isLetterKey && abs(dy) < 16 && (now - session.startTime) < 0.18 {
+                    // Native iOS / Sogou slide-to-correct: if thumb lands slightly off and slides onto adjacent letter key, smoothly snap!
+                    if let target = allInteractiveButtons.first(where: { $0.isLetterKey && !$0.isHidden && $0.frame.contains(pt) }),
+                       target !== session.key {
+                        session.cancelTimers()
+                        session.key.setExternalVisualState(pressed: false, gesture: .primary)
+                        session.key = target
+                        session.startPoint = pt
+                        target.setExternalVisualState(pressed: true, gesture: .primary)
+                        if target.showsPopup && !target.primaryTitle.isEmpty {
+                            target.showExternalCallout(text: target.primaryTitle, accented: false)
+                        }
+                    }
+                }
+
+            case .backspace:
+                if session.repeatTimer == nil {
+                    if !session.isSwipeLeftClearActive && dx <= -16 {
+                        session.cancelTimers()
+                        session.isSwipeLeftClearActive = true
+                        session.lastX = pt.x
+                        session.accumX = 0
+                        session.totalSteps = 0
+                        session.key.setExternalVisualState(pressed: true, swipeClear: true)
+                        KeyCapButton.triggerGlobalSelectionHaptic()
+                        session.key.onBackspaceSwipeStart?()
+                    }
+                    if session.isSwipeLeftClearActive {
+                        let deltaX = session.lastX - pt.x
+                        session.lastX = pt.x
+                        session.accumX += deltaX
+                        let stepDist: CGFloat = 10.5
+                        let steps = Int(session.accumX / stepDist)
+                        if steps != 0 {
+                            session.accumX -= CGFloat(steps) * stepDist
+                            session.totalSteps += steps
+                            session.key.onBackspaceSwipeDelta?(steps)
+                            KeyCapButton.triggerGlobalSelectionHaptic()
+                        }
+                    }
+                }
+
+            case .spaceTrackpad:
+                if !session.isTrackpadActive && abs(dx) >= 16 {
+                    enterTrackpadMode(for: session)
+                }
+                if session.isTrackpadActive {
+                    let delta = pt.x - session.lastX
+                    session.lastX = pt.x
+                    session.accumX += delta
+                    let stepThreshold: CGFloat = 10.0
+                    let steps = Int(session.accumX / stepThreshold)
+                    if steps != 0 {
+                        session.accumX -= CGFloat(steps) * stepThreshold
+                        session.key.onTrackpadMove?(steps)
+                        KeyCapButton.triggerGlobalSelectionHaptic()
+                    }
+                }
+
+            case .shift:
+                break
+            }
+        }
+    }
+
+    public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            let id = ObjectIdentifier(touch)
+            guard let session = activeTouches.removeValue(forKey: id) else { continue }
+            finishSession(session, cancelled: false, endPoint: touch.location(in: self))
+        }
+        updateCalloutAfterTouchRemoval()
+    }
+
+    public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            let id = ObjectIdentifier(touch)
+            guard let session = activeTouches.removeValue(forKey: id) else { continue }
+            finishSession(session, cancelled: true, endPoint: touch.location(in: self))
+        }
+        updateCalloutAfterTouchRemoval()
+    }
+
+    private func flushSessionForRollover(_ session: TouchSession) {
+        guard !session.didFlush else { return }
+        session.didFlush = true
+        session.cancelTimers()
+        session.key.dismissExternalCard()
+        session.key.setExternalVisualState(pressed: false, gesture: .primary)
+        KeyCapButton.hideGlobalCallout()
+        session.key.onTap?()
+    }
+
+    private func finishSession(_ session: TouchSession, cancelled: Bool, endPoint: CGPoint) {
+        let hadRepeat = (session.repeatTimer != nil)
+        let wasSwipeClear = session.isSwipeLeftClearActive
+        let wasTrackpad = session.isTrackpadActive
+        let finalGesture = session.gesture
+        let chosenCardOption: String? = (finalGesture == .longPressCard) ? session.key.consumeExternalCardSelection() : nil
+
+        session.cancelTimers()
+        session.key.dismissExternalCard()
+        session.key.setExternalVisualState(pressed: false, gesture: .primary, swipeClear: false, trackpad: false)
+
+        if session.didFlush { return }
+
+        if cancelled {
+            // Anti-drop recovery: if iOS cancels a quick tap (< 160ms, < 14pt drift) on a letter key near an edge, still commit it!
+            let elapsed = CFAbsoluteTimeGetCurrent() - session.startTime
+            let dist = hypot(endPoint.x - session.startPoint.x, endPoint.y - session.startPoint.y)
+            if session.key.behavior == .standard && session.key.isLetterKey && finalGesture == .primary && elapsed < 0.16 && dist < 14.0 {
+                session.key.onTap?()
+            } else if wasTrackpad {
+                session.key.onTrackpadEnd?()
+            }
+            return
+        }
+
+        switch session.key.behavior {
+        case .standard:
+            switch finalGesture {
+            case .swipeUp:
+                session.key.onSecondary?()
+            case .swipeDown:
+                session.key.onSwipeDown?()
+            case .longPressCard:
+                if let opt = chosenCardOption, let handler = session.key.onLongPressSelectOption {
+                    handler(opt)
+                } else if let lp = session.key.onLongPress {
+                    lp()
+                } else {
+                    session.key.onSecondary?()
+                }
+            case .primary:
+                session.key.onTap?()
+            }
+
+        case .backspace:
+            if wasSwipeClear {
+                if let swipeEnd = session.key.onBackspaceSwipeEnd {
+                    swipeEnd(session.totalSteps)
+                } else {
+                    session.key.onSwipeLeft?()
+                }
+            } else if !hadRepeat {
+                session.key.onTap?()
+            }
+
+        case .spaceTrackpad:
+            if wasTrackpad {
+                session.key.onTrackpadEnd?()
+            } else {
+                session.key.onTap?()
+            }
+
+        case .shift:
+            let now = CFAbsoluteTimeGetCurrent()
+            if now - lastShiftTapTimestamp < 0.28, let doubleTap = session.key.onDoubleTap {
+                lastShiftTapTimestamp = 0
+                doubleTap()
+            } else {
+                lastShiftTapTimestamp = now
+                session.key.onTap?()
+            }
+        }
+    }
+
+    private func updateCalloutAfterTouchRemoval() {
+        if let remaining = activeTouches.values.first(where: { !$0.didFlush && $0.key.behavior == .standard && $0.gesture == .primary && $0.key.showsPopup && !$0.key.primaryTitle.isEmpty }) {
+            remaining.key.showExternalCallout(text: remaining.key.primaryTitle, accented: false)
+        } else {
+            KeyCapButton.hideGlobalCallout()
+        }
+    }
+
+    private func startBackspaceRepeat(for session: TouchSession) {
+        guard !session.isSwipeLeftClearActive else { return }
+        session.key.onRepeatTick?()
+        session.repeatCount = 1
+        session.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.068, repeats: true) { [weak session] timer in
+            guard let session = session else {
+                timer.invalidate()
+                return
+            }
+            session.repeatCount += 1
+            session.key.onRepeatTick?()
+            if session.repeatCount == 10 {
+                timer.invalidate()
+                session.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.042, repeats: true) { [weak session] inner in
+                    guard let session = session else {
+                        inner.invalidate()
+                        return
+                    }
+                    session.key.onRepeatTick?()
+                }
+            }
+        }
+    }
+
+    private func enterTrackpadMode(for session: TouchSession) {
+        guard !session.isTrackpadActive else { return }
+        session.cancelTimers()
+        session.isTrackpadActive = true
+        session.key.setExternalVisualState(pressed: true, trackpad: true)
+        KeyCapButton.triggerGlobalSelectionHaptic()
+        session.key.onTrackpadStart?()
     }
 
     private func buildKeys() {
@@ -226,11 +581,14 @@ public final class QwertyKeyboardView: UIView {
             shiftButton, backspaceButton,
             symbolButton, numpadButton, commaButton, spaceButton, langButton, returnButton
         ]
+        // Unified multi-touch engine handles all touches on QwertyKeyboardView directly
+        allInteractiveButtons.forEach { $0.isUserInteractionEnabled = false }
         updateLanguageAppearance(mode: .chinese, shiftState: .lowercase, isComposing: false)
     }
 
     private func makeLetterButton(spec: LetterSpec) -> KeyCapButton {
         let btn = KeyCapButton()
+        btn.isLetterKey = true
         btn.keyStyle = .regular
         btn.showsPopup = true
         btn.primaryTitle = spec.letter.uppercased()

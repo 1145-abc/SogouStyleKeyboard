@@ -154,7 +154,11 @@ public enum KeyboardTheme {
     }
 
     public static var keyShadowOpacity: Float {
-        effectiveIsDark ? 0.22 : 0.15
+        effectiveIsDark ? 0.14 : 0.10
+    }
+
+    public static var keyRimColor: UIColor {
+        effectiveIsDark ? UIColor(white: 1.0, alpha: 0.10) : UIColor(white: 0.0, alpha: 0.08)
     }
 
     public static let keyCornerRadius: CGFloat = 7.5

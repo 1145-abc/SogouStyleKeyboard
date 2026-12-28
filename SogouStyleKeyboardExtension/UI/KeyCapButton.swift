@@ -42,9 +42,11 @@ private final class ReusableKeyCalloutView: UIView {
     func show(above keyRect: CGRect, in hostView: UIView, text: String, accented: Bool) {
         let baseW = keyRect.width
         let baseH = keyRect.height
-        let headW = max(baseW * 1.52, 54)
-        let headH: CGFloat = 54
-        let neckH: CGFloat = 14
+        let headW = max(baseW * 1.48, 52)
+        // Dynamically fit inside hostView top edge so Row 1 (Q–P) callout is NEVER clipped at the top!
+        let availAbove = max(44.0, keyRect.minY - 2.0)
+        let headH: CGFloat = min(50.0, max(38.0, availAbove - 8.0))
+        let neckH: CGFloat = min(12.0, max(6.0, availAbove - headH))
         let totalH = headH + neckH + baseH
 
         // Clamp head horizontally inside host bounds (matching native iOS left/right edge key callout)
@@ -54,7 +56,7 @@ private final class ReusableKeyCalloutView: UIView {
         let maxX = max(clampedHeadMinX + headW, keyRect.maxX)
         let totalW = maxX - minX
 
-        let topY = keyRect.minY - headH - neckH
+        let topY = max(2.0, keyRect.minY - headH - neckH)
         frame = CGRect(x: minX, y: topY, width: totalW, height: totalH)
 
         // Local coordinates inside callout view
@@ -62,7 +64,7 @@ private final class ReusableKeyCalloutView: UIView {
         let hRight = hLeft + headW
         let bLeft = keyRect.minX - minX
         let bRight = bLeft + baseW
-        let rHead: CGFloat = 11
+        let rHead: CGFloat = 10
         let rBase: CGFloat = KeyboardTheme.keyCornerRadius
         let headBottomY = headH
         let baseTopY = headH + neckH
@@ -120,24 +122,25 @@ private final class ReusableKeyCalloutView: UIView {
     }
 }
 
-/// Feather-light 120Hz custom key control:
-/// - Classic iOS/Sogou tear-drop neck-connected key callout bubble (zero allocation!)
-/// - Two-thumb rollover auto-flush (instant firing when second thumb presses next key!)
-/// - Crisp 13pt swipe-up & swipe-down gestures
-/// - Floating multi-option long-press selection card (slide finger to pick!)
-/// - Backspace left-swipe fast delete (with right-swipe restore) + long-press repeat delete
-/// - Spacebar long-press drag cursor trackpad
-public final class KeyCapButton: UIControl {
+public enum KeyVisualGesture {
+    case primary
+    case swipeUp
+    case swipeDown
+    case longPressCard
+}
 
-    private enum ActiveGesture {
-        case primary
-        case swipeUp
-        case swipeDown
-        case longPressCard
-    }
+/// Feather-light 120Hz custom key view (pure UIView — zero UIControl single-touch tracking conflict,
+/// zero per-key GPU shadow passes over iOS Liquid Glass!).
+/// Can be driven either by QwertyKeyboardView's unified multi-touch tracker OR standalone (Numpad/Symbol/Handwriting).
+public final class KeyCapButton: UIView {
 
-    /// Tracks currently held primary letter key to enable instant two-thumb rollover typing!
+    private typealias ActiveGesture = KeyVisualGesture
+
+    /// Tracks currently held primary letter key in standalone mode.
     private static weak var activePrimaryKey: KeyCapButton?
+
+    public var isLetterKey: Bool = false
+    private var isKeyHighlighted: Bool = false
 
     public var keyStyle: KeyCapStyle = .regular {
         didSet { updateAppearance() }
@@ -265,6 +268,81 @@ public final class KeyCapButton: UIControl {
         ReusableKeyCalloutView.shared.hide()
     }
 
+    public static func triggerGlobalLightHaptic() {
+        guard KeyboardSettings.shared.hapticFeedbackEnabled else { return }
+        if hapticLight == nil {
+            let g = UIImpactFeedbackGenerator(style: .light)
+            g.prepare()
+            hapticLight = g
+        }
+        hapticLight?.impactOccurred(intensity: 0.32)
+    }
+
+    public static func triggerGlobalSelectionHaptic() {
+        guard KeyboardSettings.shared.hapticFeedbackEnabled else { return }
+        if hapticSelection == nil {
+            let g = UISelectionFeedbackGenerator()
+            g.prepare()
+            hapticSelection = g
+        }
+        hapticSelection?.selectionChanged()
+    }
+
+    /// External visual driver for QwertyKeyboardView's unified multi-touch engine.
+    public func setExternalVisualState(
+        pressed: Bool,
+        gesture: KeyVisualGesture = .primary,
+        swipeClear: Bool = false,
+        trackpad: Bool = false
+    ) {
+        isKeyHighlighted = pressed
+        activeGesture = gesture
+        isSwipeLeftClearActive = swipeClear
+        isTrackpadActive = trackpad
+        updateAppearance()
+    }
+
+    public func showExternalCallout(text: String, accented: Bool) {
+        showCallout(text: text, accented: accented)
+    }
+
+    public func presentExternalLongPressCard() -> Bool {
+        var options = longPressCardOptions
+        if options.isEmpty, let fallback = longPressOutput ?? secondaryOutput, !fallback.isEmpty {
+            options = [fallback]
+        }
+        guard !options.isEmpty else { return false }
+        ReusableKeyCalloutView.shared.hide()
+        activeGesture = .longPressCard
+        updateAppearance()
+        Self.triggerGlobalSelectionHaptic()
+        buildCardOverlay(options: options)
+        return true
+    }
+
+    public func updateExternalCardSelection(in sourceView: UIView, point: CGPoint) {
+        guard let card = cardView, !cardItemLabels.isEmpty else { return }
+        let ptInCard = sourceView.convert(point, to: card)
+        let itemW = card.bounds.width / CGFloat(cardItemLabels.count)
+        let rawIdx = Int(floor(ptInCard.x / itemW))
+        let clamped = max(0, min(cardItemLabels.count - 1, rawIdx))
+        if clamped != selectedCardIndex {
+            selectedCardIndex = clamped
+            updateCardSelectionHighlight()
+            Self.triggerGlobalSelectionHaptic()
+        }
+    }
+
+    public func consumeExternalCardSelection() -> String? {
+        let chosen: String? = (selectedCardIndex < cardOptionsActive.count) ? cardOptionsActive[selectedCardIndex] : nil
+        dismissCard()
+        return chosen
+    }
+
+    public func dismissExternalCard() {
+        dismissCard()
+    }
+
     public override init(frame: CGRect) {
         super.init(frame: frame)
         setupView()
@@ -295,7 +373,7 @@ public final class KeyCapButton: UIControl {
         didFlushByRollover = true
         cancelTimers()
         ReusableKeyCalloutView.shared.hide()
-        isHighlighted = false
+        isKeyHighlighted = false
         updateAppearance()
         onTap?()
     }
@@ -304,11 +382,9 @@ public final class KeyCapButton: UIControl {
         isExclusiveTouch = false
         isMultipleTouchEnabled = true
         layer.cornerRadius = KeyboardTheme.keyCornerRadius
-        layer.borderWidth = 0
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOffset = CGSize(width: 0, height: 1)
-        layer.shadowOpacity = 0.22
-        layer.shadowRadius = 0.3
+        layer.borderWidth = 0.5
+        layer.borderColor = KeyboardTheme.keyRimColor.cgColor
+        layer.shadowOpacity = 0
 
         hintLabel.font = .systemFont(ofSize: 9.5, weight: .regular)
         hintLabel.textColor = KeyboardTheme.secondaryHintText
@@ -343,13 +419,6 @@ public final class KeyCapButton: UIControl {
 
     public override func layoutSubviews() {
         super.layoutSubviews()
-        if keyStyle == .borderless {
-            layer.shadowOpacity = 0
-            layer.shadowPath = nil
-        } else {
-            layer.shadowOpacity = KeyboardTheme.keyShadowOpacity
-            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
-        }
         iconView.frame = bounds
         updateLayoutForHints()
     }
@@ -398,23 +467,24 @@ public final class KeyCapButton: UIControl {
         let fill: UIColor
         switch keyStyle {
         case .regular:
-            fill = isHighlighted ? KeyboardTheme.keyNormalHighlight : KeyboardTheme.keyNormalFill
+            fill = isKeyHighlighted ? KeyboardTheme.keyNormalHighlight : KeyboardTheme.keyNormalFill
         case .function:
             if isToggledOn {
                 fill = UIColor(white: 1.0, alpha: 0.34)
             } else {
-                fill = isHighlighted ? KeyboardTheme.keyFunctionHighlight : KeyboardTheme.keyFunctionFill
+                fill = isKeyHighlighted ? KeyboardTheme.keyFunctionHighlight : KeyboardTheme.keyFunctionFill
             }
         case .accent:
-            fill = isHighlighted ? KeyboardTheme.keyAccentHighlight : KeyboardTheme.keyAccentFill
+            fill = isKeyHighlighted ? KeyboardTheme.keyAccentHighlight : KeyboardTheme.keyAccentFill
         case .borderless:
-            fill = isHighlighted ? UIColor(white: 1.0, alpha: 0.14) : .clear
+            fill = isKeyHighlighted ? UIColor(white: 1.0, alpha: 0.14) : .clear
         }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         backgroundColor = fill
-        layer.shadowOpacity = (keyStyle == .borderless) ? 0 : KeyboardTheme.keyShadowOpacity
+        layer.borderWidth = (keyStyle == .borderless) ? 0 : 0.5
+        layer.borderColor = (keyStyle == .borderless) ? nil : KeyboardTheme.keyRimColor.cgColor
         CATransaction.commit()
         hintLabel.textColor = (activeGesture == .swipeUp || activeGesture == .longPressCard)
             ? KeyboardTheme.secondaryHintActive
@@ -455,7 +525,7 @@ public final class KeyCapButton: UIControl {
         lastTrackpadX = touchStartPoint.x
         repeatTickCount = 0
 
-        isHighlighted = true
+        isKeyHighlighted = true
         updateAppearance()
         triggerLightHaptic()
 
@@ -619,7 +689,7 @@ public final class KeyCapButton: UIControl {
         cancelTimers()
         dismissCard()
 
-        isHighlighted = false
+        isKeyHighlighted = false
         activeGesture = .primary
         didFlushByRollover = false
         isSwipeLeftClearActive = false
@@ -689,7 +759,7 @@ public final class KeyCapButton: UIControl {
         let wasTrackpad = isTrackpadActive
         cancelTimers()
         dismissCard()
-        isHighlighted = false
+        isKeyHighlighted = false
         activeGesture = .primary
         didFlushByRollover = false
         isSwipeLeftClearActive = false
@@ -715,16 +785,21 @@ public final class KeyCapButton: UIControl {
 
     private func presentLongPressCard() {
         guard activeGesture == .primary, !didFlushByRollover else { return }
-        ReusableKeyCalloutView.shared.hide()
-        activeGesture = .longPressCard
-        updateAppearance()
-        triggerSelectionHaptic()
-
         var options = longPressCardOptions
         if options.isEmpty, let fallback = longPressOutput ?? secondaryOutput, !fallback.isEmpty {
             options = [fallback]
         }
-        guard !options.isEmpty, let host = findPopupHostView() else { return }
+        guard !options.isEmpty else { return }
+        ReusableKeyCalloutView.shared.hide()
+        activeGesture = .longPressCard
+        updateAppearance()
+        triggerSelectionHaptic()
+        buildCardOverlay(options: options)
+    }
+
+    private func buildCardOverlay(options: [String]) {
+        guard let host = findPopupHostView() else { return }
+        dismissCard()
 
         cardOptionsActive = options
         selectedCardIndex = 0

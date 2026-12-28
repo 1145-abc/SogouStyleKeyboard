@@ -34,18 +34,23 @@ public final class PinyinSegmenter {
     /// Returns up to `maxPaths` valid pinyin segmentations (resolving ambiguities like
     /// `changan` -> ["chang","an"] & ["chan","gan"], `fangan` -> ["fang","an"] & ["fan","gan"],
     /// `xian` -> ["xian"] & ["xi","an"]).
-    public func allTopSegmentations(_ rawInput: String, scheme: PinyinInputScheme, maxPaths: Int = 4) -> [PinyinSegmentation] {
-        let lower = rawInput.lowercased()
+    public func allTopSegmentations(_ rawInput: String, scheme: PinyinInputScheme, maxPaths: Int = 3) -> [PinyinSegmentation] {
+        var lower = rawInput.lowercased()
         guard !lower.isEmpty else { return [] }
         if scheme.isShuangpin {
             return [segmentShuangpin(lower, scheme: scheme)]
+        }
+        // Default canonical spelling uses `lue`/`nue` while transparently accepting `lve`/`nve`!
+        if lower.contains("v") {
+            lower = lower.replacingOccurrences(of: "lve", with: "lue")
+                .replacingOccurrences(of: "nve", with: "nue")
         }
 
         let primary = segmentFullPinyinDP(lower)
         var results: [PinyinSegmentation] = [primary]
 
-        // Only run multi-path search on clean inputs without explicit apostrophes up to 16 chars
-        if maxPaths > 1 && !lower.contains("'") && lower.count >= 3 && lower.count <= 16 {
+        // Only run multi-path search on clean inputs without explicit apostrophes up to 14 chars
+        if maxPaths > 1 && !lower.contains("'") && lower.count >= 3 && lower.count <= 14 {
             let chars = Array(lower)
             var altPaths: [([String], [Int])] = []
             collectValidPaths(
@@ -53,9 +58,9 @@ public final class PinyinSegmenter {
                 start: 0,
                 currentSyls: [],
                 currentLens: [],
-                maxSyllables: max(primary.syllables.count + 1, 5),
+                maxSyllables: max(primary.syllables.count + 1, 4),
                 results: &altPaths,
-                cap: 12
+                cap: 6
             )
             // Sort by fewest syllables first, then prefer longer first syllable
             altPaths.sort { lhs, rhs in

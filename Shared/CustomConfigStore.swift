@@ -104,9 +104,9 @@ public enum KeyboardHeightPreset: String, CaseIterable, Codable {
 
     public var rowsHeight: CGFloat {
         switch self {
-        case .compact: return 200
-        case .standard: return 216
-        case .tall: return 236
+        case .compact: return 208
+        case .standard: return 224
+        case .tall: return 242
         }
     }
 }
@@ -295,13 +295,13 @@ public struct KeyboardCustomConfig: Codable, Equatable {
             showTopHints: true,
             showBottomHints: false,
             showKeyPopup: false,
-            swipeThreshold: 22.0,
-            longPressDuration: 0.28,
+            swipeThreshold: 24.0,
+            longPressDuration: 0.30,
             heightPreset: .standard,
             colorScheme: .autoGlass,
             candidateFontSize: 19.0,
             composingFontSize: 12.0,
-            candidateBarHeight: 46.0,
+            candidateBarHeight: 52.0,
             glassDarkness: 0.22,
             handwritingHighAccuracy: true,
             handwritingAutoDelay: 0.42,
@@ -350,8 +350,12 @@ public final class CustomConfigStore {
         decoded.customPhrases.removeAll { legacyDemos.contains($0.text) }
         var migrated = (decoded.customPhrases.count != beforeCount)
         if decoded.swipeThreshold <= 14.0 {
-            decoded.swipeThreshold = 22.0
+            decoded.swipeThreshold = 24.0
             decoded.enableSwipeDown = false
+            migrated = true
+        }
+        if decoded.candidateBarHeight < 50.0 {
+            decoded.candidateBarHeight = 52.0
             migrated = true
         }
         lock.lock()

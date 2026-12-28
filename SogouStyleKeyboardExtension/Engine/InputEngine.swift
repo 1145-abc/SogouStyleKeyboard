@@ -353,7 +353,7 @@ public final class InputEngine {
     private func computeChineseCandidates() -> EngineSnapshot {
         let scheme = KeyboardSettings.shared.pinyinScheme
         let fuzzy = KeyboardSettings.shared.fuzzyPinyinEnabled
-        let maxSegPaths = (composingText.count <= 10) ? 3 : 1
+        let maxSegPaths = (composingText.count <= 9) ? 2 : 1
         let allSegs = segmenter.allTopSegmentations(composingText, scheme: scheme, maxPaths: maxSegPaths)
         guard let primarySeg = allSegs.first, !primarySeg.syllables.isEmpty else {
             return refreshPredictions(documentContextBefore: nil)
@@ -616,13 +616,9 @@ public final class InputEngine {
                     let score = (isExact && looksLikeEnglish) ? 490_000.0 : 280_000.0
                     appendCandidate(Candidate(text: item.word, consumedLength: totalRawLen, source: .englishWord, score: score))
                 }
-                // Arbitrary valid English word via system dictionary or long non-pinyin Latin string (>=6 broken chars like `antigravity`)
-                if !matchedEnglish && looksLikeEnglish && cleanRaw.count >= 4 {
-                    let range = NSRange(location: 0, length: (cleanRaw as NSString).length)
-                    let misspelled = textChecker.rangeOfMisspelledWord(in: cleanRaw, range: range, startingAt: 0, wrap: false, language: "en_US")
-                    if misspelled.location == NSNotFound || cleanRaw.count >= 6 {
-                        appendCandidate(Candidate(text: cleanRaw, consumedLength: totalRawLen, source: .englishWord, score: 440_000.0))
-                    }
+                // Long non-pinyin Latin strings (e.g. brand/handle names >= 6 chars) offered directly with zero UITextChecker IPC stall!
+                if !matchedEnglish && looksLikeEnglish && cleanRaw.count >= 6 {
+                    appendCandidate(Candidate(text: cleanRaw, consumedLength: totalRawLen, source: .englishWord, score: 420_000.0))
                 }
             }
         }
