@@ -29,9 +29,11 @@ public final class InputEngine {
     private var partialWordBuffer: String = ""
     private var partialPinyinBuffer: [String] = []
 
-    // Tracks recently cleared/abandoned mistyped code to learn user's personal typo habits automatically
+    // Tracks recently cleared OR backspace-edited mistyped code to learn user's personal typo & key-offset habits
     private var lastClearedRawCode: String?
     private var lastClearedTimestamp: TimeInterval = 0
+    private var peakComposingBeforeDelete: String?
+    private var peakDeleteTimestamp: TimeInterval = 0
 
     public var isComposing: Bool { !composingText.isEmpty }
 
@@ -78,8 +80,19 @@ public final class InputEngine {
             resetPartialCompound()
             return refreshPredictions(documentContextBefore: documentContextBefore)
         }
+        // Snapshot the mistyped composing string before Backspace trims it so we can learn personal key-offset habits!
+        let cleanNow = composingText.replacingOccurrences(of: "'", with: "").lowercased()
+        if cleanNow.count >= 3 && (peakComposingBeforeDelete == nil || cleanNow.count > (peakComposingBeforeDelete?.count ?? 0)) {
+            peakComposingBeforeDelete = cleanNow
+            peakDeleteTimestamp = Date().timeIntervalSince1970
+        }
         composingText.removeLast()
         if composingText.isEmpty {
+            if let peak = peakComposingBeforeDelete, peak.count >= 3 {
+                lastClearedRawCode = peak
+                lastClearedTimestamp = Date().timeIntervalSince1970
+            }
+            peakComposingBeforeDelete = nil
             resetPartialCompound()
             return refreshPredictions(documentContextBefore: documentContextBefore)
         }
@@ -147,16 +160,31 @@ public final class InputEngine {
             isEnglish: isEnglishToken
         )
 
-        // Habit-based typo learning: if user just cleared a mistyped code within 8s and committed a similar-length phrase, learn the mapping!
+        // Habit-based typo & key-offset learning: captures BOTH left-swipe clear AND Backspace-edited corrections!
+        let nowTs = Date().timeIntervalSince1970
+        let mistypedSource: String?
+        if let cleared = lastClearedRawCode, (nowTs - lastClearedTimestamp) < 8.0 {
+            mistypedSource = cleared
+        } else if let peaked = peakComposingBeforeDelete, (nowTs - peakDeleteTimestamp) < 8.0 {
+            mistypedSource = peaked
+        } else {
+            mistypedSource = nil
+        }
         if !isEnglishToken,
-           let cleared = lastClearedRawCode,
-           (Date().timeIntervalSince1970 - lastClearedTimestamp) < 8.0,
+           let mistyped = mistypedSource,
            candidate.text.count >= 2,
            let committedPy = consumedPinyinKey?.replacingOccurrences(of: " ", with: ""),
-           abs(cleared.count - committedPy.count) <= 2,
-           cleared != committedPy {
-            habitStore.recordTypoCorrection(mistypedCode: cleared, intendedWord: candidate.text)
+           abs(mistyped.count - committedPy.count) <= 2,
+           mistyped != committedPy {
+            habitStore.recordTypoCorrection(
+                mistypedCode: mistyped,
+                intendedWord: candidate.text,
+                intendedPinyin: consumedPinyinKey
+            )
             lastClearedRawCode = nil
+            peakComposingBeforeDelete = nil
+        } else if composingText.isEmpty {
+            peakComposingBeforeDelete = nil
         }
 
         lastCommittedToken = candidate.text
@@ -549,6 +577,32 @@ public final class InputEngine {
                     score: score
                 ))
             }
+
+            // 2b. Multi-typo long-sentence DP repair (`woxianhzjidao` -> 我想知道) using personal key-offset habits!
+            if !primarySeg.isAllCompleteValid && !foundMixedChinesePhrase && cleanRaw.count >= 5 && cleanRaw.count <= 24 {
+                if let repairedSyls = TypoCorrector.recoverMultiTypoSentenceSyllables(
+                    for: cleanRaw,
+                    lexicon: lexicon,
+                    habitStore: habitStore
+                ) {
+                    let fullRepairedKey = repairedSyls.joined(separator: " ")
+                    if let exactRepaired = lexicon.words(forPinyin: fullRepairedKey)?.first {
+                        appendCandidate(Candidate(
+                            text: exactRepaired.word,
+                            consumedLength: totalRawLen,
+                            source: .pinyinPhrase,
+                            score: 395_000.0
+                        ))
+                    } else if let assembledRepaired = assembleSentence(syllables: repairedSyls) {
+                        appendCandidate(Candidate(
+                            text: assembledRepaired,
+                            consumedLength: totalRawLen,
+                            source: .pinyinSentence,
+                            score: 385_000.0
+                        ))
+                    }
+                }
+            }
         }
 
         // 3. Single-character candidates for the first syllable
@@ -616,9 +670,9 @@ public final class InputEngine {
                     let score = (isExact && looksLikeEnglish) ? 490_000.0 : 280_000.0
                     appendCandidate(Candidate(text: item.word, consumedLength: totalRawLen, source: .englishWord, score: score))
                 }
-                // Long non-pinyin Latin strings (e.g. brand/handle names >= 6 chars) offered directly with zero UITextChecker IPC stall!
+                // Long non-dictionary Latin strings offered as clean fallback below real English & repaired Chinese sentences
                 if !matchedEnglish && looksLikeEnglish && cleanRaw.count >= 6 {
-                    appendCandidate(Candidate(text: cleanRaw, consumedLength: totalRawLen, source: .englishWord, score: 420_000.0))
+                    appendCandidate(Candidate(text: cleanRaw, consumedLength: totalRawLen, source: .englishWord, score: 250_000.0))
                 }
             }
         }

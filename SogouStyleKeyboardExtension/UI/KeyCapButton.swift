@@ -434,9 +434,9 @@ public final class KeyCapButton: UIView {
         if !showTop && !showBottom {
             primaryLabel.frame = CGRect(x: 2, y: 0, width: w - 4, height: h)
         } else if showTop && !showBottom {
-            let hintH: CGFloat = min(13, h * 0.29)
-            hintLabel.frame = CGRect(x: 1, y: 2.5, width: w - 2, height: hintH)
-            primaryLabel.frame = CGRect(x: 1, y: hintH - 1.5, width: w - 2, height: h - hintH + 0.5)
+            let hintH: CGFloat = min(11.5, h * 0.25)
+            hintLabel.frame = CGRect(x: 1, y: 2.0, width: w - 2, height: hintH)
+            primaryLabel.frame = CGRect(x: 1, y: hintH - 2.5, width: w - 2, height: h - hintH + 1.0)
         } else if !showTop && showBottom {
             let botH: CGFloat = min(11, h * 0.24)
             primaryLabel.frame = CGRect(x: 1, y: 1, width: w - 2, height: h - botH - 1)

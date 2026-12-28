@@ -16,6 +16,7 @@ public final class UserHabitStore {
         var customPinyinWords: [String: [String]] = [:]
         var customEnglishWords: [String: HabitStat] = [:]
         var typoCorrections: [String: [String: HabitStat]] = [:]
+        var keyConfusions: [String: [String: HabitStat]] = [:]
 
         init() {}
 
@@ -26,6 +27,7 @@ public final class UserHabitStore {
             customPinyinWords = (try? c.decodeIfPresent([String: [String]].self, forKey: .customPinyinWords)) ?? [:]
             customEnglishWords = (try? c.decodeIfPresent([String: HabitStat].self, forKey: .customEnglishWords)) ?? [:]
             typoCorrections = (try? c.decodeIfPresent([String: [String: HabitStat]].self, forKey: .typoCorrections)) ?? [:]
+            keyConfusions = (try? c.decodeIfPresent([String: [String: HabitStat]].self, forKey: .keyConfusions)) ?? [:]
         }
     }
 
@@ -97,10 +99,10 @@ public final class UserHabitStore {
         scheduleDebouncedSave()
     }
 
-    public func recordTypoCorrection(mistypedCode: String, intendedWord: String) {
+    public func recordTypoCorrection(mistypedCode: String, intendedWord: String, intendedPinyin: String? = nil) {
         let code = mistypedCode.lowercased().replacingOccurrences(of: "'", with: "")
         let word = intendedWord.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard code.count >= 3, code.count <= 16, !word.isEmpty else { return }
+        guard code.count >= 3, code.count <= 20, !word.isEmpty else { return }
         let now = Date().timeIntervalSince1970
 
         lock.lock()
@@ -110,9 +112,41 @@ public final class UserHabitStore {
         stat.lastUsed = now
         map[word] = stat
         snapshot.typoCorrections[code] = pruneMapIfNeeded(map, maxEntries: 6)
+
+        // Learn personal thumb-offset key confusions (e.g. frequently pressing `h` instead of `g`, `j` instead of `h`)
+        if let py = intendedPinyin?.lowercased().replacingOccurrences(of: " ", with: ""),
+           py.count == code.count {
+            let typedArr = Array(code)
+            let intendedArr = Array(py)
+            var diffCount = 0
+            for (t, i) in zip(typedArr, intendedArr) where t != i { diffCount += 1 }
+            if diffCount >= 1 && diffCount <= 3 {
+                for (t, i) in zip(typedArr, intendedArr) where t != i && TypoCorrector.areQwertyNeighbors(t, i) {
+                    let tKey = String(t)
+                    let iKey = String(i)
+                    var cMap = snapshot.keyConfusions[tKey] ?? [:]
+                    var cStat = cMap[iKey] ?? HabitStat(count: 0, lastUsed: now)
+                    cStat.count += 1
+                    cStat.lastUsed = now
+                    cMap[iKey] = cStat
+                    snapshot.keyConfusions[tKey] = pruneMapIfNeeded(cMap, maxEntries: 6)
+                }
+            }
+        }
         lock.unlock()
 
         scheduleDebouncedSave()
+    }
+
+    public func preferredReplacements(for typed: Character) -> [Character] {
+        let key = String(typed).lowercased()
+        lock.lock()
+        let map = snapshot.keyConfusions[key]
+        lock.unlock()
+        guard let map = map, !map.isEmpty else { return [] }
+        return map
+            .sorted { weightedScore($0.value) > weightedScore($1.value) }
+            .compactMap { $0.key.first }
     }
 
     public func learnedTypoCorrections(for rawCode: String) -> [(word: String, score: Double)] {

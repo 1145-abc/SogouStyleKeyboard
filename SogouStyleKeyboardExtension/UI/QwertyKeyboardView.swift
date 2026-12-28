@@ -120,6 +120,7 @@ public final class QwertyKeyboardView: UIView {
     public override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
+        backgroundColor = KeyboardTheme.touchCaptureClear
         buildKeys()
         applyCustomConfig(CustomConfigStore.shared.config)
     }
@@ -127,6 +128,7 @@ public final class QwertyKeyboardView: UIView {
     public required init?(coder: NSCoder) {
         super.init(coder: coder)
         isMultipleTouchEnabled = true
+        backgroundColor = KeyboardTheme.touchCaptureClear
         buildKeys()
         applyCustomConfig(CustomConfigStore.shared.config)
     }
@@ -143,29 +145,36 @@ public final class QwertyKeyboardView: UIView {
         guard !isHidden, isUserInteractionEnabled, alpha > 0.01, bounds.contains(point) else {
             return nil
         }
-        // Preserve outer 6pt screen-edge anti-mistouch guard on Row 2
+        // Only ignore the outermost 3pt bezel edge on Row 2 so A & L always trigger effortlessly
         if let firstR2 = row2Buttons.first,
            point.y >= firstR2.frame.minY && point.y <= firstR2.frame.maxY,
-           (point.x < 6 || point.x > bounds.width - 6) {
+           (point.x < 3 || point.x > bounds.width - 3) {
             return nil
         }
         return self
     }
 
     public func keyButton(at point: CGPoint) -> KeyCapButton? {
-        return nearestKey(to: point, maxGapDistance: 24.0)
+        return nearestKey(to: point, maxGapDistance: 36.0)
     }
 
-    private func nearestKey(to point: CGPoint, maxGapDistance: CGFloat = 32.0) -> KeyCapButton? {
+    private func nearestKey(to point: CGPoint, maxGapDistance: CGFloat = 44.0) -> KeyCapButton? {
+        // 1. Direct hit on any key button
         for btn in allInteractiveButtons where !btn.isHidden && btn.frame.contains(point) {
+            return btn
+        }
+        // 2. Ergonomic thumb bias: human thumbs land ~2.5pt lower than visual key center;
+        //    biasing gap lookup slightly upward prevents bottom-edge taps from jumping to the row below!
+        let adjusted = CGPoint(x: point.x, y: point.y - 2.5)
+        for btn in allInteractiveButtons where !btn.isHidden && btn.frame.contains(adjusted) {
             return btn
         }
         var bestBtn: KeyCapButton?
         var bestDistSq: CGFloat = maxGapDistance * maxGapDistance
         for btn in allInteractiveButtons where !btn.isHidden {
             let f = btn.frame
-            let dx = max(0, max(f.minX - point.x, point.x - f.maxX))
-            let dy = max(0, max(f.minY - point.y, point.y - f.maxY))
+            let dx = max(0, max(f.minX - adjusted.x, adjusted.x - f.maxX))
+            let dy = max(0, max(f.minY - adjusted.y, adjusted.y - f.maxY))
             let dSq = dx * dx + dy * dy
             if dSq < bestDistSq {
                 bestDistSq = dSq
@@ -609,6 +618,7 @@ public final class QwertyKeyboardView: UIView {
     }
 
     public func refreshThemeColors() {
+        backgroundColor = KeyboardTheme.touchCaptureClear
         for sub in subviews {
             if let btn = sub as? KeyCapButton {
                 btn.refreshThemeColors()
@@ -811,17 +821,18 @@ public final class QwertyKeyboardView: UIView {
         guard totalW > 0 && totalH > 0 else { return }
 
         let isLandscape = totalW > 520
-        let sidePad: CGFloat = isLandscape ? 8 : 4
-        let topPad: CGFloat = isLandscape ? 4 : 6
-        let bottomPad: CGFloat = 4
+        let sidePad: CGFloat = isLandscape ? 8 : 3.5
+        let topPad: CGFloat = isLandscape ? 4 : 5
+        let bottomPad: CGFloat = 3
         let hGap = KeyboardTheme.keyHorizontalGap
         let availableH = max(120, totalH - topPad - bottomPad)
-        // Lock key height into native ergonomic proportion [41..48pt] in portrait, never clipping Row 4
-        let rawRowH = floor((availableH - 9.0 * 3.0) / 4.0)
+        // Fuller, taller key caps [42..50pt] with tighter vertical gap [6..8.5pt] for generous hit targets!
+        let desiredGap: CGFloat = isLandscape ? 5.0 : 7.0
+        let rawRowH = floor((availableH - desiredGap * 3.0) / 4.0)
         let maxFittingRowH = floor((availableH - 5.0 * 3.0) / 4.0)
-        let minRowH: CGFloat = isLandscape ? 30.0 : 41.0
-        let rowH = min(maxFittingRowH, min(48.0, max(minRowH, rawRowH)))
-        let vGap = max(5.0, min(11.0, floor((availableH - rowH * 4.0) / 3.0)))
+        let minRowH: CGFloat = isLandscape ? 30.0 : 42.0
+        let rowH = min(maxFittingRowH, min(50.0, max(minRowH, rawRowH)))
+        let vGap = max(5.0, min(8.5, floor((availableH - rowH * 4.0) / 3.0)))
         let blockH = rowH * 4.0 + vGap * 3.0
         let usableW = totalW - sidePad * 2
 

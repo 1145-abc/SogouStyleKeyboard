@@ -161,6 +161,13 @@ public enum KeyboardTheme {
         effectiveIsDark ? UIColor(white: 1.0, alpha: 0.10) : UIColor(white: 0.0, alpha: 0.08)
     }
 
+    /// Visually invisible 1.5% alpha backing so iOS 26/27 Liquid Glass remote CALayerHost
+    /// ALWAYS routes 100% of touches (gaps, lower key edges, candidate bar) to our keyboard
+    /// instead of passing alpha==0 pixels through to Spotlight/host app behind the keyboard!
+    public static var touchCaptureClear: UIColor {
+        effectiveIsDark ? UIColor(white: 0.0, alpha: 0.015) : UIColor(white: 1.0, alpha: 0.015)
+    }
+
     public static let keyCornerRadius: CGFloat = 7.5
     public static let keyHorizontalGap: CGFloat = 5.0
     public static let keyVerticalGap: CGFloat = 9.0

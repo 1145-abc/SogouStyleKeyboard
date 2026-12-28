@@ -141,18 +141,18 @@ public final class KeyboardViewController: UIInputViewController {
     // MARK: - Setup & Customization Reload
 
     private func setupHierarchy() {
-        // Pure transparent background: lets iOS 15-27 native Liquid Glass / frosted keyboard surface
-        // shine directly through with ZERO fake double-blur seam or misaligned box!
-        view.backgroundColor = .clear
+        // Visually invisible 1.5% alpha backing: lets native iOS Liquid Glass shine cleanly through
+        // with ZERO seam while preventing iOS 27 remote CALayerHost from passing alpha==0 touches through!
+        view.backgroundColor = KeyboardTheme.touchCaptureClear
         inputView?.allowsSelfSizing = true
 
         rootContainer.translatesAutoresizingMaskIntoConstraints = false
-        rootContainer.backgroundColor = .clear
+        rootContainer.backgroundColor = KeyboardTheme.touchCaptureClear
         view.addSubview(rootContainer)
 
         candidateBar.translatesAutoresizingMaskIntoConstraints = false
         bodyContainer.translatesAutoresizingMaskIntoConstraints = false
-        bodyContainer.backgroundColor = .clear
+        bodyContainer.backgroundColor = KeyboardTheme.touchCaptureClear
         rootContainer.addSubview(candidateBar)
         rootContainer.addSubview(bodyContainer)
 
@@ -221,6 +221,9 @@ public final class KeyboardViewController: UIInputViewController {
     private func reloadCustomization() {
         CustomConfigStore.shared.reloadFromDisk()
         let cfg = CustomConfigStore.shared.config
+        view.backgroundColor = KeyboardTheme.touchCaptureClear
+        rootContainer.backgroundColor = KeyboardTheme.touchCaptureClear
+        bodyContainer.backgroundColor = KeyboardTheme.touchCaptureClear
         qwertyView.applyCustomConfig(cfg)
         qwertyView.refreshThemeColors()
         numpadView.refreshThemeColors()

@@ -111,9 +111,10 @@ public final class CandidateBarView: UIView, UIScrollViewDelegate {
     }
 
     private func setupView() {
-        backgroundColor = .clear
+        backgroundColor = KeyboardTheme.touchCaptureClear
 
         // Scroll view spans FULL height between left & right icon buttons so swiping anywhere scrolls smoothly!
+        scrollView.backgroundColor = KeyboardTheme.touchCaptureClear
         scrollView.delegate = self
         addSubview(scrollView)
 
@@ -151,6 +152,7 @@ public final class CandidateBarView: UIView, UIScrollViewDelegate {
         composingLabel.isUserInteractionEnabled = false
         addSubview(composingLabel)
 
+        menuButton.backgroundColor = KeyboardTheme.touchCaptureClear
         menuButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.85)
         menuButton.setImage(Self.menuClosedIcon, for: .normal)
         menuButton.adjustsImageWhenHighlighted = false
@@ -159,6 +161,7 @@ public final class CandidateBarView: UIView, UIScrollViewDelegate {
         menuButton.addTarget(self, action: #selector(handleMenuTap), for: .touchUpInside)
         addSubview(menuButton)
 
+        rightButton.backgroundColor = KeyboardTheme.touchCaptureClear
         rightButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.78)
         rightButton.setImage(Self.rightDismissIcon, for: .normal)
         rightButton.adjustsImageWhenHighlighted = false
@@ -174,6 +177,10 @@ public final class CandidateBarView: UIView, UIScrollViewDelegate {
 
     public func applyThemeAndTypography() {
         UIView.performWithoutAnimation {
+            backgroundColor = KeyboardTheme.touchCaptureClear
+            scrollView.backgroundColor = KeyboardTheme.touchCaptureClear
+            menuButton.backgroundColor = KeyboardTheme.touchCaptureClear
+            rightButton.backgroundColor = KeyboardTheme.touchCaptureClear
             let cfg = CustomConfigStore.shared.config
             let newFontSize = max(14.0, min(25.0, cfg.candidateFontSize))
             if abs(newFontSize - cachedFontSize) > 0.1 {
@@ -184,7 +191,8 @@ public final class CandidateBarView: UIView, UIScrollViewDelegate {
             }
             composingLabel.font = .systemFont(ofSize: max(10, min(16, cfg.composingFontSize)), weight: .regular)
             composingLabel.textColor = KeyboardTheme.secondaryHintText
-            rightButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.78)
+            rightButton.backgroundColor = KeyboardTheme.touchCaptureClear
+        rightButton.tintColor = KeyboardTheme.primaryText.withAlphaComponent(0.78)
             bottomSeparator.backgroundColor = KeyboardTheme.separatorColor.withAlphaComponent(0.05)
             touchHighlightPill.backgroundColor = KeyboardTheme.effectiveIsDark
                 ? UIColor(white: 1.0, alpha: 0.14)
