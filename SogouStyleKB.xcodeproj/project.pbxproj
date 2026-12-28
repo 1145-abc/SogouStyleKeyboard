@@ -1,0 +1,528 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3FC57231B42C71798B959766 /* AppDelegate.swift */ = {isa = PBXBuildFile; fileRef = 2687B4E1C463B3167CA29094 /* AppDelegate.swift */; };
+		0E9C645B60A09944999AEB63 /* SceneDelegate.swift */ = {isa = PBXBuildFile; fileRef = 8682986AF4FA5F450FB1831B /* SceneDelegate.swift */; };
+		886E3DD77FA3707B18DB30D5 /* MainViewController.swift */ = {isa = PBXBuildFile; fileRef = F11483667E3D811E0F77C5C8 /* MainViewController.swift */; };
+		1CE6F897C2066A92EDF211AA /* KeyboardSettings.swift */ = {isa = PBXBuildFile; fileRef = CF085846A2B20523C3057601 /* KeyboardSettings.swift */; };
+		CF54EDA785C8EA8D9E8D9F68 /* ShuangpinScheme.swift */ = {isa = PBXBuildFile; fileRef = 4957831153FAFD0064B0844E /* ShuangpinScheme.swift */; };
+		9362122BA5A887B24B003C8D /* CustomConfigStore.swift */ = {isa = PBXBuildFile; fileRef = 56BF9DC343A8918D69BF3E6E /* CustomConfigStore.swift */; };
+		D4F9E4A22ED28421F9B411CE /* Assets.xcassets */ = {isa = PBXBuildFile; fileRef = B58CE6F06AA82F5B4F35B318 /* Assets.xcassets */; };
+		D2BF0FD2AC806CC416AD03C7 /* SogouStyleKeyboardExtension.appex */ = {isa = PBXBuildFile; fileRef = 23182F606AD52D41CD72C364 /* SogouStyleKeyboardExtension.appex */; settings = { ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		9866D1604EA7640F866568A2 /* KeyboardSettings.swift */ = {isa = PBXBuildFile; fileRef = CF085846A2B20523C3057601 /* KeyboardSettings.swift */; };
+		682826E4D66CEA3D62F7E1CA /* ShuangpinScheme.swift */ = {isa = PBXBuildFile; fileRef = 4957831153FAFD0064B0844E /* ShuangpinScheme.swift */; };
+		F3EE10EADCB6CE3A50A087A2 /* CustomConfigStore.swift */ = {isa = PBXBuildFile; fileRef = 56BF9DC343A8918D69BF3E6E /* CustomConfigStore.swift */; };
+		C7ACA069676D2EBA576E1732 /* KeyboardViewController.swift */ = {isa = PBXBuildFile; fileRef = E91D3A0295EB52AB9E6BBF7D /* KeyboardViewController.swift */; };
+		99837B8246170F7B812DAA10 /* Candidate.swift */ = {isa = PBXBuildFile; fileRef = A2D358BF76A0E88751AD0A7F /* Candidate.swift */; };
+		63D1FB53BACED5E3DC64265E /* PinyinSegmenter.swift */ = {isa = PBXBuildFile; fileRef = EE0D8E462F3DB7EF8BDECA17 /* PinyinSegmenter.swift */; };
+		A3621E66D06F0EBFF9E3C46F /* LexiconStore.swift */ = {isa = PBXBuildFile; fileRef = A1335C3389209F650B301826 /* LexiconStore.swift */; };
+		AF4BD5DB4C46196C50464346 /* UserHabitStore.swift */ = {isa = PBXBuildFile; fileRef = EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */; };
+		57A8BD37603D5659BA8C1EF3 /* PredictionEngine.swift */ = {isa = PBXBuildFile; fileRef = 615ABDFF486A5C29D5015293 /* PredictionEngine.swift */; };
+		45DF1E235E5C9DDF92657D18 /* InputEngine.swift */ = {isa = PBXBuildFile; fileRef = 86948002510C7C83FFC06904 /* InputEngine.swift */; };
+		A224EE8D5C3687B57D75E059 /* HandwritingRecognizer.swift */ = {isa = PBXBuildFile; fileRef = 8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */; };
+		420064F736BD2F3ECE90EE2B /* KeyboardTheme.swift */ = {isa = PBXBuildFile; fileRef = 1AC1CAFA90F77A90AFE7CFEF /* KeyboardTheme.swift */; };
+		FB6E6D62FCDF1DCC76D2D742 /* KeyCapButton.swift */ = {isa = PBXBuildFile; fileRef = 718A9920CC70044205FE8B46 /* KeyCapButton.swift */; };
+		518CA0E5006CEF7E91BBD66A /* CandidateBarView.swift */ = {isa = PBXBuildFile; fileRef = A2892062F9AA3491CF32D77E /* CandidateBarView.swift */; };
+		EE5CA3B5CD76AEFADA8C93DD /* QwertyKeyboardView.swift */ = {isa = PBXBuildFile; fileRef = 3046FA83BC6D2F5EE4FF396F /* QwertyKeyboardView.swift */; };
+		50391BEFA4DE026656B9C7BE /* NumpadKeyboardView.swift */ = {isa = PBXBuildFile; fileRef = 288BCD5BA6EEC7615D3EA94C /* NumpadKeyboardView.swift */; };
+		07920628F2C566B2943A9700 /* SymbolKeyboardView.swift */ = {isa = PBXBuildFile; fileRef = E7818845EA7AC16ECBBC622F /* SymbolKeyboardView.swift */; };
+		369AC91C7EDBDFE6C42B1C18 /* HandwritingCanvasView.swift */ = {isa = PBXBuildFile; fileRef = 72B508CDD52F3DB5D908C8AD /* HandwritingCanvasView.swift */; };
+		470DBE35B56BE98DE09A9A78 /* HandwritingKeyboardView.swift */ = {isa = PBXBuildFile; fileRef = C83404F70D4F56B796B18E97 /* HandwritingKeyboardView.swift */; };
+		2B0882179F0A72E0AB7C56AC /* zh_single.tsv */ = {isa = PBXBuildFile; fileRef = E4A5C91563780D4F789905F1 /* zh_single.tsv */; };
+		B6DC5EA719FD887DCAC3A14E /* zh_words.tsv */ = {isa = PBXBuildFile; fileRef = E13628B695416BC3EEEA370F /* zh_words.tsv */; };
+		D06E86F399FECBF8082BDD6D /* zh_bigrams.tsv */ = {isa = PBXBuildFile; fileRef = B2712929EBE8106150134DA4 /* zh_bigrams.tsv */; };
+		09317A38AB8EDF0CD1D588AE /* en_words.tsv */ = {isa = PBXBuildFile; fileRef = 06911A3C91E8B38EBA007AD8 /* en_words.tsv */; };
+		184B92554E0DB4D70FD03685 /* en_bigrams.tsv */ = {isa = PBXBuildFile; fileRef = C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C749E954CD7D70F90CB42C34 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A58C003FE113B69D85CBDFD9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 25E2E0239CAD7F8976A78D0C;
+			remoteInfo = SogouStyleKeyboardExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		31952A50273CD5AB45F54013 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D2BF0FD2AC806CC416AD03C7 /* SogouStyleKeyboardExtension.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		7F8BB304AB3DBAED3FBC8365 /* SogouStyleKB.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SogouStyleKB.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		23182F606AD52D41CD72C364 /* SogouStyleKeyboardExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SogouStyleKeyboardExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF085846A2B20523C3057601 /* KeyboardSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyboardSettings.swift"; path = "Shared/KeyboardSettings.swift"; sourceTree = SOURCE_ROOT; };
+		4957831153FAFD0064B0844E /* ShuangpinScheme.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "ShuangpinScheme.swift"; path = "Shared/ShuangpinScheme.swift"; sourceTree = SOURCE_ROOT; };
+		56BF9DC343A8918D69BF3E6E /* CustomConfigStore.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "CustomConfigStore.swift"; path = "Shared/CustomConfigStore.swift"; sourceTree = SOURCE_ROOT; };
+		2687B4E1C463B3167CA29094 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "AppDelegate.swift"; path = "SogouStyleKB/AppDelegate.swift"; sourceTree = SOURCE_ROOT; };
+		8682986AF4FA5F450FB1831B /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "SceneDelegate.swift"; path = "SogouStyleKB/SceneDelegate.swift"; sourceTree = SOURCE_ROOT; };
+		F11483667E3D811E0F77C5C8 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "MainViewController.swift"; path = "SogouStyleKB/MainViewController.swift"; sourceTree = SOURCE_ROOT; };
+		B58CE6F06AA82F5B4F35B318 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = "folder.assetcatalog"; name = "Assets.xcassets"; path = "SogouStyleKB/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
+		D5519CCD5656AC586D887F67 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = "text.plist.xml"; name = "Info.plist"; path = "SogouStyleKB/Info.plist"; sourceTree = SOURCE_ROOT; };
+		E91D3A0295EB52AB9E6BBF7D /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyboardViewController.swift"; path = "SogouStyleKeyboardExtension/KeyboardViewController.swift"; sourceTree = SOURCE_ROOT; };
+		ADC73BD0670187AE863480CD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = "text.plist.xml"; name = "Info.plist"; path = "SogouStyleKeyboardExtension/Info.plist"; sourceTree = SOURCE_ROOT; };
+		A2D358BF76A0E88751AD0A7F /* Candidate.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "Candidate.swift"; path = "SogouStyleKeyboardExtension/Engine/Candidate.swift"; sourceTree = SOURCE_ROOT; };
+		EE0D8E462F3DB7EF8BDECA17 /* PinyinSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "PinyinSegmenter.swift"; path = "SogouStyleKeyboardExtension/Engine/PinyinSegmenter.swift"; sourceTree = SOURCE_ROOT; };
+		A1335C3389209F650B301826 /* LexiconStore.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "LexiconStore.swift"; path = "SogouStyleKeyboardExtension/Engine/LexiconStore.swift"; sourceTree = SOURCE_ROOT; };
+		EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "UserHabitStore.swift"; path = "SogouStyleKeyboardExtension/Engine/UserHabitStore.swift"; sourceTree = SOURCE_ROOT; };
+		615ABDFF486A5C29D5015293 /* PredictionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "PredictionEngine.swift"; path = "SogouStyleKeyboardExtension/Engine/PredictionEngine.swift"; sourceTree = SOURCE_ROOT; };
+		86948002510C7C83FFC06904 /* InputEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "InputEngine.swift"; path = "SogouStyleKeyboardExtension/Engine/InputEngine.swift"; sourceTree = SOURCE_ROOT; };
+		8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "HandwritingRecognizer.swift"; path = "SogouStyleKeyboardExtension/Engine/HandwritingRecognizer.swift"; sourceTree = SOURCE_ROOT; };
+		1AC1CAFA90F77A90AFE7CFEF /* KeyboardTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyboardTheme.swift"; path = "SogouStyleKeyboardExtension/UI/KeyboardTheme.swift"; sourceTree = SOURCE_ROOT; };
+		718A9920CC70044205FE8B46 /* KeyCapButton.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "KeyCapButton.swift"; path = "SogouStyleKeyboardExtension/UI/KeyCapButton.swift"; sourceTree = SOURCE_ROOT; };
+		A2892062F9AA3491CF32D77E /* CandidateBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "CandidateBarView.swift"; path = "SogouStyleKeyboardExtension/UI/CandidateBarView.swift"; sourceTree = SOURCE_ROOT; };
+		3046FA83BC6D2F5EE4FF396F /* QwertyKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "QwertyKeyboardView.swift"; path = "SogouStyleKeyboardExtension/UI/QwertyKeyboardView.swift"; sourceTree = SOURCE_ROOT; };
+		288BCD5BA6EEC7615D3EA94C /* NumpadKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "NumpadKeyboardView.swift"; path = "SogouStyleKeyboardExtension/UI/NumpadKeyboardView.swift"; sourceTree = SOURCE_ROOT; };
+		E7818845EA7AC16ECBBC622F /* SymbolKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "SymbolKeyboardView.swift"; path = "SogouStyleKeyboardExtension/UI/SymbolKeyboardView.swift"; sourceTree = SOURCE_ROOT; };
+		72B508CDD52F3DB5D908C8AD /* HandwritingCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "HandwritingCanvasView.swift"; path = "SogouStyleKeyboardExtension/UI/HandwritingCanvasView.swift"; sourceTree = SOURCE_ROOT; };
+		C83404F70D4F56B796B18E97 /* HandwritingKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "HandwritingKeyboardView.swift"; path = "SogouStyleKeyboardExtension/UI/HandwritingKeyboardView.swift"; sourceTree = SOURCE_ROOT; };
+		E4A5C91563780D4F789905F1 /* zh_single.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_single.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_single.tsv"; sourceTree = SOURCE_ROOT; };
+		E13628B695416BC3EEEA370F /* zh_words.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_words.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_words.tsv"; sourceTree = SOURCE_ROOT; };
+		B2712929EBE8106150134DA4 /* zh_bigrams.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "zh_bigrams.tsv"; path = "SogouStyleKeyboardExtension/Resources/zh_bigrams.tsv"; sourceTree = SOURCE_ROOT; };
+		06911A3C91E8B38EBA007AD8 /* en_words.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "en_words.tsv"; path = "SogouStyleKeyboardExtension/Resources/en_words.tsv"; sourceTree = SOURCE_ROOT; };
+		C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */ = {isa = PBXFileReference; lastKnownFileType = "text.tab-separated-values"; name = "en_bigrams.tsv"; path = "SogouStyleKeyboardExtension/Resources/en_bigrams.tsv"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		BF8D21E9E84F4DF4F2CFEE1E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1DEFBD593A7CC7E6BAF9451 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AB48CFA305015276AB5620D4 = {
+			isa = PBXGroup;
+			children = (
+				9E9FA5AA261BC5BDC27DE6C3 /* Shared */,
+				AD3C08CA976FF828A56FCA9B /* SogouStyleKB */,
+				929B140CC68588CF3BFA4B56 /* SogouStyleKeyboardExtension */,
+				8916C45310B24E205C92B70E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		8916C45310B24E205C92B70E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7F8BB304AB3DBAED3FBC8365 /* SogouStyleKB.app */,
+				23182F606AD52D41CD72C364 /* SogouStyleKeyboardExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9E9FA5AA261BC5BDC27DE6C3 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				CF085846A2B20523C3057601 /* KeyboardSettings.swift */,
+				4957831153FAFD0064B0844E /* ShuangpinScheme.swift */,
+				56BF9DC343A8918D69BF3E6E /* CustomConfigStore.swift */,
+			);
+			name = Shared;
+			sourceTree = "<group>";
+		};
+		AD3C08CA976FF828A56FCA9B /* SogouStyleKB */ = {
+			isa = PBXGroup;
+			children = (
+				2687B4E1C463B3167CA29094 /* AppDelegate.swift */,
+				8682986AF4FA5F450FB1831B /* SceneDelegate.swift */,
+				F11483667E3D811E0F77C5C8 /* MainViewController.swift */,
+				B58CE6F06AA82F5B4F35B318 /* Assets.xcassets */,
+				D5519CCD5656AC586D887F67 /* Info.plist */,
+			);
+			name = SogouStyleKB;
+			sourceTree = "<group>";
+		};
+		929B140CC68588CF3BFA4B56 /* SogouStyleKeyboardExtension */ = {
+			isa = PBXGroup;
+			children = (
+				E91D3A0295EB52AB9E6BBF7D /* KeyboardViewController.swift */,
+				ADC73BD0670187AE863480CD /* Info.plist */,
+				18C17D22902C6EE44338B194 /* Engine */,
+				53173B852C41A91939886A1D /* UI */,
+				9ABFF3D851FE4F67576D9646 /* Resources */,
+			);
+			name = SogouStyleKeyboardExtension;
+			sourceTree = "<group>";
+		};
+		18C17D22902C6EE44338B194 /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				A2D358BF76A0E88751AD0A7F /* Candidate.swift */,
+				EE0D8E462F3DB7EF8BDECA17 /* PinyinSegmenter.swift */,
+				A1335C3389209F650B301826 /* LexiconStore.swift */,
+				EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */,
+				615ABDFF486A5C29D5015293 /* PredictionEngine.swift */,
+				86948002510C7C83FFC06904 /* InputEngine.swift */,
+				8697B75D9BD9838BDB421292 /* HandwritingRecognizer.swift */,
+			);
+			name = Engine;
+			sourceTree = "<group>";
+		};
+		53173B852C41A91939886A1D /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				1AC1CAFA90F77A90AFE7CFEF /* KeyboardTheme.swift */,
+				718A9920CC70044205FE8B46 /* KeyCapButton.swift */,
+				A2892062F9AA3491CF32D77E /* CandidateBarView.swift */,
+				3046FA83BC6D2F5EE4FF396F /* QwertyKeyboardView.swift */,
+				288BCD5BA6EEC7615D3EA94C /* NumpadKeyboardView.swift */,
+				E7818845EA7AC16ECBBC622F /* SymbolKeyboardView.swift */,
+				72B508CDD52F3DB5D908C8AD /* HandwritingCanvasView.swift */,
+				C83404F70D4F56B796B18E97 /* HandwritingKeyboardView.swift */,
+			);
+			name = UI;
+			sourceTree = "<group>";
+		};
+		9ABFF3D851FE4F67576D9646 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				E4A5C91563780D4F789905F1 /* zh_single.tsv */,
+				E13628B695416BC3EEEA370F /* zh_words.tsv */,
+				B2712929EBE8106150134DA4 /* zh_bigrams.tsv */,
+				06911A3C91E8B38EBA007AD8 /* en_words.tsv */,
+				C92DFA9EB3994F207E38F475 /* en_bigrams.tsv */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EC8575A2E32FBBE8E45BF47E /* SogouStyleKB */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D3ACBE0AEDC735B7C4275A36 /* Build configuration list for PBXNativeTarget "SogouStyleKB" */;
+			buildPhases = (
+				68794D95D50DF8ED5158D413 /* Sources */,
+				BF8D21E9E84F4DF4F2CFEE1E /* Frameworks */,
+				253694B87BCB5FB6ECA0DC84 /* Resources */,
+				31952A50273CD5AB45F54013 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9092FB360F7D413B8F97BC88 /* PBXTargetDependency */,
+			);
+			name = SogouStyleKB;
+			productName = SogouStyleKB;
+			productReference = 7F8BB304AB3DBAED3FBC8365 /* SogouStyleKB.app */;
+			productType = "com.apple.product-type.application";
+		};
+		25E2E0239CAD7F8976A78D0C /* SogouStyleKeyboardExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 67931F5FE1B2294E046A6EF9 /* Build configuration list for PBXNativeTarget "SogouStyleKeyboardExtension" */;
+			buildPhases = (
+				CE91EE7AE94F36F87C1F84C1 /* Sources */,
+				C1DEFBD593A7CC7E6BAF9451 /* Frameworks */,
+				C2AE6A26AC6B58F88EB8C4FD /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SogouStyleKeyboardExtension;
+			productName = SogouStyleKeyboardExtension;
+			productReference = 23182F606AD52D41CD72C364 /* SogouStyleKeyboardExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A58C003FE113B69D85CBDFD9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1540;
+				LastUpgradeCheck = 1540;
+				TargetAttributes = {
+					EC8575A2E32FBBE8E45BF47E = {
+						CreatedOnToolsVersion = 15.4;
+					};
+					25E2E0239CAD7F8976A78D0C = {
+						CreatedOnToolsVersion = 15.4;
+					};
+				};
+			};
+			buildConfigurationList = D6CC217727934A074E68F345 /* Build configuration list for PBXProject "SogouStyleKB" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				zh_CN,
+				en,
+				Base,
+			);
+			mainGroup = AB48CFA305015276AB5620D4;
+			productRefGroup = 8916C45310B24E205C92B70E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EC8575A2E32FBBE8E45BF47E /* SogouStyleKB */,
+				25E2E0239CAD7F8976A78D0C /* SogouStyleKeyboardExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		253694B87BCB5FB6ECA0DC84 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D4F9E4A22ED28421F9B411CE,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2AE6A26AC6B58F88EB8C4FD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2B0882179F0A72E0AB7C56AC,
+				B6DC5EA719FD887DCAC3A14E,
+				D06E86F399FECBF8082BDD6D,
+				09317A38AB8EDF0CD1D588AE,
+				184B92554E0DB4D70FD03685,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		68794D95D50DF8ED5158D413 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3FC57231B42C71798B959766,
+				0E9C645B60A09944999AEB63,
+				886E3DD77FA3707B18DB30D5,
+				1CE6F897C2066A92EDF211AA,
+				CF54EDA785C8EA8D9E8D9F68,
+				9362122BA5A887B24B003C8D,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CE91EE7AE94F36F87C1F84C1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9866D1604EA7640F866568A2,
+				682826E4D66CEA3D62F7E1CA,
+				F3EE10EADCB6CE3A50A087A2,
+				C7ACA069676D2EBA576E1732,
+				99837B8246170F7B812DAA10,
+				63D1FB53BACED5E3DC64265E,
+				A3621E66D06F0EBFF9E3C46F,
+				AF4BD5DB4C46196C50464346,
+				57A8BD37603D5659BA8C1EF3,
+				45DF1E235E5C9DDF92657D18,
+				A224EE8D5C3687B57D75E059,
+				420064F736BD2F3ECE90EE2B,
+				FB6E6D62FCDF1DCC76D2D742,
+				518CA0E5006CEF7E91BBD66A,
+				EE5CA3B5CD76AEFADA8C93DD,
+				50391BEFA4DE026656B9C7BE,
+				07920628F2C566B2943A9700,
+				369AC91C7EDBDFE6C42B1C18,
+				470DBE35B56BE98DE09A9A78,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		9092FB360F7D413B8F97BC88 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 25E2E0239CAD7F8976A78D0C /* SogouStyleKeyboardExtension */;
+			targetProxy = C749E954CD7D70F90CB42C34 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		E8A664B426DCB939B812EAF0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		EE021C88C2F80797F2C6EAC5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		1D5C2FB762F375771A3A3372 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SogouStyleKB/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		88F166B571FDB93AFB5831EE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SogouStyleKB/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		DC733110C8294ECFA719AA27 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SogouStyleKeyboardExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB.Keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A6088EA0735E2BA83CE2ABD1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SogouStyleKeyboardExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB.Keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D6CC217727934A074E68F345 /* Build configuration list for PBXProject "SogouStyleKB" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E8A664B426DCB939B812EAF0 /* Debug */,
+				EE021C88C2F80797F2C6EAC5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D3ACBE0AEDC735B7C4275A36 /* Build configuration list for PBXNativeTarget "SogouStyleKB" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1D5C2FB762F375771A3A3372 /* Debug */,
+				88F166B571FDB93AFB5831EE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		67931F5FE1B2294E046A6EF9 /* Build configuration list for PBXNativeTarget "SogouStyleKeyboardExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DC733110C8294ECFA719AA27 /* Debug */,
+				A6088EA0735E2BA83CE2ABD1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A58C003FE113B69D85CBDFD9 /* Project object */;
+}

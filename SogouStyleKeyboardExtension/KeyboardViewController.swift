@@ -1,0 +1,816 @@
+import UIKit
+
+public final class KeyboardViewController: UIInputViewController {
+
+    private enum PanelMode {
+        case qwerty
+        case numpad
+        case symbols
+        case handwriting
+    }
+
+    private let engine = InputEngine()
+    private let handwritingRecognizer = HandwritingRecognizer()
+
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterialDark))
+    private let darkTintView = UIView()
+    private let candidateBar = CandidateBarView()
+    private let qwertyView = QwertyKeyboardView()
+    private let overlayHandwritingCanvas = HandwritingCanvasView()
+    private let numpadView = NumpadKeyboardView()
+    private let symbolView = SymbolKeyboardView()
+    private let handwritingView = HandwritingKeyboardView()
+    private let expandedOverlay = ExpandedCandidatesOverlayView()
+
+    private var heightConstraint: NSLayoutConstraint?
+    private var panelMode: PanelMode = .qwerty
+    private var shiftState: ShiftState = .lowercase
+    private var isCandidatesExpanded: Bool = false
+    private var isOverlayHandwritingEnabled: Bool = false
+    private var activeHandwritingCandidates: [Candidate] = []
+    private var swipeDeletedStack: [String] = []
+    private var swipeClearedComposing: Bool = false
+
+    public override func viewDidLoad() {
+        super.viewDidLoad()
+        setupHierarchy()
+        wireCallbacks()
+        reloadCustomization()
+        applyPanelMode(.qwerty)
+        refreshReturnKeyAppearance()
+
+        let initialSnap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
+        applySnapshot(initialSnap)
+    }
+
+    public override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        reloadCustomization()
+        candidateBar.refreshSchemeBadge()
+        refreshReturnKeyAppearance()
+        if !engine.isComposing && activeHandwritingCandidates.isEmpty {
+            let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
+            applySnapshot(snap)
+        }
+    }
+
+    public override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let bounds = view.bounds
+        guard bounds.width > 0 && bounds.height > 0 else { return }
+
+        blurView.frame = bounds
+        darkTintView.frame = bounds
+
+        let barH = KeyboardTheme.candidateBarHeight
+        let bodyFrame = CGRect(x: 0, y: barH, width: bounds.width, height: max(0, bounds.height - barH))
+
+        candidateBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: barH)
+        qwertyView.frame = bodyFrame
+        overlayHandwritingCanvas.frame = bodyFrame
+        numpadView.frame = bodyFrame
+        handwritingView.frame = bodyFrame
+        expandedOverlay.frame = bodyFrame
+        symbolView.frame = bounds
+    }
+
+    public override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        refreshReturnKeyAppearance()
+        if !engine.isComposing && activeHandwritingCandidates.isEmpty {
+            let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
+            applySnapshot(snap)
+        }
+    }
+
+    // MARK: - Setup & Customization Reload
+
+    private func setupHierarchy() {
+        view.backgroundColor = .clear
+
+        let initialHeight = KeyboardTheme.candidateBarHeight + CustomConfigStore.shared.config.heightPreset.rowsHeight
+        let hc = view.heightAnchor.constraint(equalToConstant: initialHeight)
+        hc.priority = UILayoutPriority(999)
+        hc.isActive = true
+        heightConstraint = hc
+
+        blurView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(blurView)
+
+        darkTintView.backgroundColor = KeyboardTheme.backgroundOverlay
+        darkTintView.isUserInteractionEnabled = false
+        view.addSubview(darkTintView)
+
+        view.addSubview(candidateBar)
+        view.addSubview(qwertyView)
+
+        overlayHandwritingCanvas.isTransparentOverlayMode = true
+        overlayHandwritingCanvas.isHidden = true
+        view.addSubview(overlayHandwritingCanvas)
+
+        view.addSubview(numpadView)
+        view.addSubview(handwritingView)
+        view.addSubview(symbolView)
+
+        expandedOverlay.isHidden = true
+        view.addSubview(expandedOverlay)
+    }
+
+    private func reloadCustomization() {
+        CustomConfigStore.shared.reloadFromDisk()
+        let cfg = CustomConfigStore.shared.config
+        qwertyView.applyCustomConfig(cfg)
+        darkTintView.backgroundColor = UIColor(
+            red: 0.07,
+            green: 0.08,
+            blue: 0.11,
+            alpha: CGFloat(max(0.40, min(0.88, cfg.glassDarkness)))
+        )
+        let targetHeight = KeyboardTheme.candidateBarHeight + cfg.heightPreset.rowsHeight
+        if heightConstraint?.constant != targetHeight {
+            heightConstraint?.constant = targetHeight
+            view.setNeedsLayout()
+        }
+    }
+
+    private func wireCallbacks() {
+        // Candidate Bar
+        candidateBar.onSelectCandidate = { [weak self] candidate in
+            self?.commitCandidate(candidate)
+        }
+        candidateBar.onToggleExpandCandidates = { [weak self] in
+            self?.toggleExpandedCandidates()
+        }
+        candidateBar.onCycleScheme = { [weak self] in
+            self?.cyclePinyinScheme()
+        }
+        candidateBar.onToggleHandwritingPanel = { [weak self] in
+            guard let self = self else { return }
+            if self.panelMode == .handwriting {
+                self.applyPanelMode(.qwerty)
+            } else {
+                self.commitTopIfComposing()
+                self.applyPanelMode(.handwriting)
+            }
+        }
+        candidateBar.onToggleOverlayHandwriting = { [weak self] in
+            self?.toggleOverlayHandwriting()
+        }
+        candidateBar.onDismissKeyboard = { [weak self] in
+            self?.dismissKeyboard()
+        }
+
+        // Expanded Candidate Grid
+        expandedOverlay.onSelectCandidate = { [weak self] candidate in
+            self?.commitCandidate(candidate)
+        }
+        expandedOverlay.onClose = { [weak self] in
+            self?.setCandidatesExpanded(false)
+        }
+
+        // 26-Key QWERTY View
+        qwertyView.onLetterTap = { [weak self] letter in
+            self?.handleLetterInput(letter)
+        }
+        qwertyView.onCustomAction = { [weak self] action in
+            self?.executeCustomAction(action)
+        }
+        qwertyView.onShiftTap = { [weak self] in
+            self?.handleShiftTap()
+        }
+        qwertyView.onShiftDoubleTap = { [weak self] in
+            self?.handleShiftDoubleTap()
+        }
+        qwertyView.onBackspaceTap = { [weak self] in
+            self?.handleBackspaceTap()
+        }
+        qwertyView.onBackspaceRepeat = { [weak self] in
+            self?.handleBackspaceTap()
+        }
+        qwertyView.onBackspaceSwipeStart = { [weak self] in
+            self?.handleBackspaceSwipeStart()
+        }
+        qwertyView.onBackspaceSwipeDelta = { [weak self] steps in
+            self?.handleBackspaceSwipeDelta(steps)
+        }
+        qwertyView.onBackspaceSwipeEnd = { [weak self] total in
+            self?.handleBackspaceSwipeEnd(total)
+        }
+        qwertyView.onSwitchToSymbols = { [weak self] in
+            self?.commitTopIfComposing()
+            self?.applyPanelMode(.symbols)
+        }
+        qwertyView.onSwitchToNumpad = { [weak self] in
+            self?.commitTopIfComposing()
+            self?.applyPanelMode(.numpad)
+        }
+        qwertyView.onCommaTap = { [weak self] in
+            guard let self = self else { return }
+            let punc = (self.engine.languageMode == .chinese) ? "，" : ","
+            self.handleDirectSymbolInsertion(punc)
+        }
+        qwertyView.onCommaSecondaryPeriod = { [weak self] in
+            guard let self = self else { return }
+            let punc = (self.engine.languageMode == .chinese) ? "。" : "."
+            self.handleDirectSymbolInsertion(punc)
+        }
+        qwertyView.onSpaceTap = { [weak self] in
+            self?.handleSpaceTap()
+        }
+        qwertyView.onSpaceTrackpadStart = { [weak self] in
+            self?.candidateBar.showStatusMessage("光标移动模式：左右拖动定位")
+        }
+        qwertyView.onSpaceTrackpadMove = { [weak self] offset in
+            self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        }
+        qwertyView.onSpaceTrackpadEnd = { [weak self] in
+            guard let self = self else { return }
+            let snap = self.engine.isComposing
+                ? self.engine.currentSnapshot()
+                : self.engine.refreshPredictions(documentContextBefore: self.textDocumentProxy.documentContextBeforeInput)
+            self.applySnapshot(snap)
+        }
+        qwertyView.onToggleLanguage = { [weak self] in
+            self?.toggleLanguageMode()
+        }
+        qwertyView.onNextKeyboard = { [weak self] in
+            self?.advanceToNextInputMode()
+        }
+        qwertyView.onReturnTap = { [weak self] in
+            self?.handleReturnTap()
+        }
+
+        // Transparent Overlay Handwriting Canvas (Sogou-style 键盘叠写)
+        overlayHandwritingCanvas.onPassthroughTap = { [weak self] point in
+            guard let self = self else { return }
+            if let keyBtn = self.qwertyView.keyButton(at: point) {
+                keyBtn.triggerProgrammaticTap()
+            }
+        }
+        overlayHandwritingCanvas.onRequestRecognize = { [weak self] strokes in
+            self?.handleHandwritingRecognition(strokes: strokes)
+        }
+
+        // Dedicated Handwriting Panel
+        handwritingView.onRecognizeStrokes = { [weak self] strokes in
+            self?.handleHandwritingRecognition(strokes: strokes)
+        }
+        handwritingView.onInsertText = { [weak self] text in
+            self?.clearAllHandwritingState()
+            self?.handleDirectSymbolInsertion(text)
+        }
+        handwritingView.onBackspaceTap = { [weak self] in
+            self?.handleBackspaceTap()
+        }
+        handwritingView.onBackspaceRepeat = { [weak self] in
+            self?.handleBackspaceTap()
+        }
+        handwritingView.onBackspaceSwipeStart = { [weak self] in
+            self?.handleBackspaceSwipeStart()
+        }
+        handwritingView.onBackspaceSwipeDelta = { [weak self] steps in
+            self?.handleBackspaceSwipeDelta(steps)
+        }
+        handwritingView.onBackspaceSwipeEnd = { [weak self] total in
+            self?.handleBackspaceSwipeEnd(total)
+        }
+        handwritingView.onSwitchToSymbols = { [weak self] in
+            self?.clearAllHandwritingState()
+            self?.applyPanelMode(.symbols)
+        }
+        handwritingView.onSwitchToNumpad = { [weak self] in
+            self?.clearAllHandwritingState()
+            self?.applyPanelMode(.numpad)
+        }
+        handwritingView.onReturnToQwerty = { [weak self] in
+            self?.clearAllHandwritingState()
+            self?.applyPanelMode(.qwerty)
+        }
+        handwritingView.onSpaceTap = { [weak self] in
+            self?.handleSpaceTap()
+        }
+        handwritingView.onReturnTap = { [weak self] in
+            self?.handleReturnTap()
+        }
+
+        // Numpad View
+        numpadView.onInsertText = { [weak self] text in
+            self?.handleDirectSymbolInsertion(text)
+        }
+        numpadView.onBackspaceTap = { [weak self] in
+            self?.handleBackspaceTap()
+        }
+        numpadView.onBackspaceRepeat = { [weak self] in
+            self?.handleBackspaceTap()
+        }
+        numpadView.onBackspaceSwipeStart = { [weak self] in
+            self?.handleBackspaceSwipeStart()
+        }
+        numpadView.onBackspaceSwipeDelta = { [weak self] steps in
+            self?.handleBackspaceSwipeDelta(steps)
+        }
+        numpadView.onBackspaceSwipeEnd = { [weak self] total in
+            self?.handleBackspaceSwipeEnd(total)
+        }
+        numpadView.onSwitchToSymbols = { [weak self] in
+            self?.applyPanelMode(.symbols)
+        }
+        numpadView.onReturnToQwerty = { [weak self] in
+            self?.applyPanelMode(.qwerty)
+        }
+        numpadView.onSpaceTap = { [weak self] in
+            self?.handleSpaceTap()
+        }
+        numpadView.onReturnTap = { [weak self] in
+            self?.handleReturnTap()
+        }
+
+        // Symbol View
+        symbolView.onInsertSymbol = { [weak self] symbol in
+            self?.handleDirectSymbolInsertion(symbol)
+        }
+        symbolView.onBackspaceTap = { [weak self] in
+            self?.handleBackspaceTap()
+        }
+        symbolView.onBackspaceRepeat = { [weak self] in
+            self?.handleBackspaceTap()
+        }
+        symbolView.onBackspaceSwipeStart = { [weak self] in
+            self?.handleBackspaceSwipeStart()
+        }
+        symbolView.onBackspaceSwipeDelta = { [weak self] steps in
+            self?.handleBackspaceSwipeDelta(steps)
+        }
+        symbolView.onBackspaceSwipeEnd = { [weak self] total in
+            self?.handleBackspaceSwipeEnd(total)
+        }
+        symbolView.onSwitchToQwerty = { [weak self] in
+            self?.symbolView.setMorePanelVisible(false)
+            self?.applyPanelMode(.qwerty)
+        }
+        symbolView.onSwitchToNumpad = { [weak self] in
+            self?.symbolView.setMorePanelVisible(false)
+            self?.applyPanelMode(.numpad)
+        }
+        symbolView.onSpaceTap = { [weak self] in
+            self?.handleSpaceTap()
+        }
+        symbolView.onReturnTap = { [weak self] in
+            self?.handleReturnTap()
+        }
+    }
+
+    // MARK: - Panel & State Management
+
+    private func applyPanelMode(_ mode: PanelMode) {
+        panelMode = mode
+        setCandidatesExpanded(false)
+        clearAllHandwritingState()
+
+        candidateBar.isHidden = (mode == .symbols)
+        qwertyView.isHidden = (mode != .qwerty)
+        overlayHandwritingCanvas.isHidden = !(mode == .qwerty && isOverlayHandwritingEnabled)
+        numpadView.isHidden = (mode != .numpad)
+        handwritingView.isHidden = (mode != .handwriting)
+        symbolView.isHidden = (mode != .symbols)
+
+        candidateBar.updateHandwritingBadges(
+            isHandwritingPanel: mode == .handwriting,
+            isOverlayEnabled: isOverlayHandwritingEnabled
+        )
+    }
+
+    private func toggleOverlayHandwriting() {
+        isOverlayHandwritingEnabled.toggle()
+        overlayHandwritingCanvas.clearCanvas()
+        activeHandwritingCandidates = []
+        overlayHandwritingCanvas.isHidden = !(panelMode == .qwerty && isOverlayHandwritingEnabled)
+        candidateBar.updateHandwritingBadges(
+            isHandwritingPanel: panelMode == .handwriting,
+            isOverlayEnabled: isOverlayHandwritingEnabled
+        )
+
+        let msg = isOverlayHandwritingEnabled
+            ? "键盘叠写已开启：点按打字 / 滑动手写"
+            : "键盘叠写已关闭：恢复上划/下划手势"
+        candidateBar.showStatusMessage(msg)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self = self, !self.engine.isComposing, self.activeHandwritingCandidates.isEmpty else { return }
+            self.applySnapshot(self.engine.currentSnapshot())
+        }
+    }
+
+    private func applySnapshot(_ snapshot: EngineSnapshot) {
+        candidateBar.update(with: snapshot, languageMode: engine.languageMode)
+        qwertyView.updateLanguageAppearance(
+            mode: engine.languageMode,
+            shiftState: shiftState,
+            isComposing: engine.isComposing
+        )
+        if isCandidatesExpanded {
+            if snapshot.candidates.isEmpty {
+                setCandidatesExpanded(false)
+            } else {
+                expandedOverlay.setCandidates(snapshot.candidates)
+            }
+        }
+    }
+
+    private func refreshReturnKeyAppearance() {
+        let returnType = textDocumentProxy.returnKeyType ?? .default
+        qwertyView.updateReturnKey(type: returnType)
+        numpadView.updateReturnKey(type: returnType)
+        handwritingView.updateReturnKey(type: returnType)
+        symbolView.updateReturnKey(type: returnType)
+    }
+
+    private func toggleExpandedCandidates() {
+        setCandidatesExpanded(!isCandidatesExpanded)
+    }
+
+    private func setCandidatesExpanded(_ expanded: Bool) {
+        isCandidatesExpanded = expanded
+        candidateBar.setExpanded(expanded)
+        expandedOverlay.isHidden = !expanded
+        if expanded {
+            let list = activeHandwritingCandidates.isEmpty ? engine.currentCandidates : activeHandwritingCandidates
+            expandedOverlay.setCandidates(list)
+        }
+    }
+
+    private func cyclePinyinScheme() {
+        let next = KeyboardSettings.shared.cyclePinyinScheme()
+        candidateBar.refreshSchemeBadge()
+        candidateBar.showStatusMessage("已切换拼音方案：\(next.displayName)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
+            guard let self = self, !self.engine.isComposing, self.activeHandwritingCandidates.isEmpty else { return }
+            self.applySnapshot(self.engine.currentSnapshot())
+        }
+    }
+
+    // MARK: - Handwriting Recognition
+
+    private func handleHandwritingRecognition(strokes: [[CGPoint]]) {
+        if strokes.isEmpty {
+            activeHandwritingCandidates = []
+            let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
+            applySnapshot(snap)
+            return
+        }
+
+        candidateBar.showStatusMessage("手写识别中…")
+        let highAcc = CustomConfigStore.shared.config.handwritingHighAccuracy
+        handwritingRecognizer.recognize(strokes: strokes, highAccuracy: highAcc) { [weak self] results in
+            guard let self = self else { return }
+            self.activeHandwritingCandidates = results
+            if results.isEmpty {
+                self.candidateBar.updateWithHandwritingCandidates([], statusHint: "未识别，请继续书写或清屏")
+            } else {
+                self.candidateBar.updateWithHandwritingCandidates(results, statusHint: "手写候选（点击上屏后自动联想）")
+            }
+            if self.isCandidatesExpanded {
+                self.expandedOverlay.setCandidates(results)
+            }
+        }
+    }
+
+    private func clearAllHandwritingState() {
+        handwritingRecognizer.cancelPending()
+        activeHandwritingCandidates = []
+        handwritingView.canvasView.clearCanvas()
+        overlayHandwritingCanvas.clearCanvas()
+    }
+
+    // MARK: - Hamster-Style Custom Actions
+
+    private func executeCustomAction(_ action: KeyCustomAction) {
+        switch action {
+        case .text(let s):
+            handleDirectSymbolInsertion(s)
+        case .clearComposing:
+            handleBackspaceSwipeLeftClear()
+        case .moveCursorLeft:
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+        case .moveCursorRight:
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
+        case .deleteWord:
+            if engine.isComposing {
+                handleBackspaceSwipeLeftClear()
+            } else {
+                for _ in 0..<2 { textDocumentProxy.deleteBackward() }
+                let snap = engine.refreshPredictions(documentContextBefore: textDocumentProxy.documentContextBeforeInput)
+                applySnapshot(snap)
+            }
+        case .switchHandwriting:
+            commitTopIfComposing()
+            applyPanelMode(panelMode == .handwriting ? .qwerty : .handwriting)
+        case .toggleOverlayHandwriting:
+            if panelMode != .qwerty { applyPanelMode(.qwerty) }
+            toggleOverlayHandwriting()
+        case .switchSymbols:
+            commitTopIfComposing()
+            applyPanelMode(.symbols)
+        case .switchNumpad:
+            commitTopIfComposing()
+            applyPanelMode(.numpad)
+        case .cyclePinyinScheme:
+            cyclePinyinScheme()
+        case .toggleLanguage:
+            toggleLanguageMode()
+        case .dismissKeyboard:
+            dismissKeyboard()
+        case .none:
+            break
+        }
+    }
+
+    // MARK: - Input Actions
+
+    private func handleLetterInput(_ letter: String) {
+        if !activeHandwritingCandidates.isEmpty {
+            clearAllHandwritingState()
+        }
+        let snap = engine.appendCharacter(letter)
+        if engine.languageMode == .english && shiftState == .shifted {
+            shiftState = .lowercase
+        }
+        applySnapshot(snap)
+    }
+
+    private func handleShiftTap() {
+        if engine.languageMode == .chinese && engine.isComposing {
+            let snap = engine.appendPinyinSeparator()
+            applySnapshot(snap)
+            return
+        }
+
+        switch shiftState {
+        case .lowercase:
+            shiftState = .shifted
+        case .shifted, .capsLocked:
+            shiftState = .lowercase
+        }
+        qwertyView.updateLanguageAppearance(
+            mode: engine.languageMode,
+            shiftState: shiftState,
+            isComposing: engine.isComposing
+        )
+    }
+
+    private func handleShiftDoubleTap() {
+        if engine.languageMode == .chinese && engine.isComposing {
+            return
+        }
+        shiftState = (shiftState == .capsLocked) ? .lowercase : .capsLocked
+        qwertyView.updateLanguageAppearance(
+            mode: engine.languageMode,
+            shiftState: shiftState,
+            isComposing: engine.isComposing
+        )
+    }
+
+    private func handleBackspaceTap() {
+        if overlayHandwritingCanvas.hasInk {
+            overlayHandwritingCanvas.undoLastStroke()
+            return
+        }
+        if engine.isComposing {
+            let snap = engine.deleteBackwardFromComposing(
+                documentContextBefore: textDocumentProxy.documentContextBeforeInput
+            )
+            applySnapshot(snap)
+        } else {
+            textDocumentProxy.deleteBackward()
+            let snap = engine.refreshPredictions(
+                documentContextBefore: textDocumentProxy.documentContextBeforeInput
+            )
+            applySnapshot(snap)
+        }
+    }
+
+    private func handleBackspaceSwipeStart() {
+        swipeDeletedStack.removeAll()
+        swipeClearedComposing = false
+
+        if overlayHandwritingCanvas.hasInk {
+            clearAllHandwritingState()
+            swipeClearedComposing = true
+            candidateBar.showStatusMessage("已清空手写笔迹")
+            return
+        }
+
+        if engine.isComposing {
+            let snap = engine.clearComposing(
+                documentContextBefore: textDocumentProxy.documentContextBeforeInput
+            )
+            applySnapshot(snap)
+            swipeClearedComposing = true
+            candidateBar.showStatusMessage("已清空未上屏编码")
+            return
+        }
+
+        let mode = CustomConfigStore.shared.config.backspaceSwipeMode
+        if mode == .deleteToPunctuation {
+            candidateBar.showStatusMessage("左滑松手：删除整句至标点")
+        } else {
+            candidateBar.showStatusMessage("左滑快删（松手前右滑可恢复）")
+        }
+    }
+
+    private func handleBackspaceSwipeDelta(_ steps: Int) {
+        guard !swipeClearedComposing else { return }
+        guard CustomConfigStore.shared.config.backspaceSwipeMode == .slideFastDelete else { return }
+
+        if steps > 0 {
+            // Sliding left: fast continuous delete while recording deleted chars for right-swipe undo
+            for _ in 0..<steps {
+                if let before = textDocumentProxy.documentContextBeforeInput, let lastChar = before.last {
+                    swipeDeletedStack.append(String(lastChar))
+                    textDocumentProxy.deleteBackward()
+                } else {
+                    break
+                }
+            }
+            candidateBar.showStatusMessage("左滑快删：已删 \(swipeDeletedStack.count) 字（右滑可恢复）")
+        } else if steps < 0 {
+            // Sliding right before release: restore accidentally deleted characters
+            for _ in 0..<abs(steps) {
+                guard let restored = swipeDeletedStack.popLast() else { break }
+                textDocumentProxy.insertText(restored)
+            }
+            candidateBar.showStatusMessage("右滑恢复中（剩余已删 \(swipeDeletedStack.count) 字）")
+        }
+    }
+
+    private func handleBackspaceSwipeEnd(_ totalSteps: Int) {
+        if swipeClearedComposing {
+            swipeClearedComposing = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+                guard let self = self, !self.engine.isComposing else { return }
+                self.applySnapshot(self.engine.currentSnapshot())
+            }
+            return
+        }
+
+        let mode = CustomConfigStore.shared.config.backspaceSwipeMode
+        if mode == .deleteToPunctuation {
+            deleteToPreviousSentenceBoundary()
+        } else if swipeDeletedStack.isEmpty && totalSteps >= 0 {
+            // Fast short flick left on Backspace: delete one word/chunk immediately
+            deleteQuickWordChunk()
+        }
+
+        swipeDeletedStack.removeAll()
+        let snap = engine.refreshPredictions(
+            documentContextBefore: textDocumentProxy.documentContextBeforeInput
+        )
+        applySnapshot(snap)
+    }
+
+    private func deleteQuickWordChunk() {
+        guard let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else {
+            textDocumentProxy.deleteBackward()
+            return
+        }
+        let chars = Array(before)
+        var countToDelete = 0
+
+        if let last = chars.last, last.isASCII && (last.isLetter || last.isNumber || last == "'") {
+            // Delete whole English word
+            for ch in chars.reversed() {
+                if ch.isASCII && (ch.isLetter || ch.isNumber || ch == "'") {
+                    countToDelete += 1
+                } else {
+                    break
+                }
+            }
+        } else {
+            // Delete up to 4 Chinese/mixed characters stopping at sentence punctuation
+            let stopSet = Set<Character>(["，", "。", "？", "！", "\n", ",", ".", "?", "!"])
+            for ch in chars.reversed() {
+                if countToDelete > 0 && stopSet.contains(ch) { break }
+                countToDelete += 1
+                if countToDelete >= 4 { break }
+            }
+        }
+        for _ in 0..<max(1, countToDelete) {
+            textDocumentProxy.deleteBackward()
+        }
+    }
+
+    private func deleteToPreviousSentenceBoundary() {
+        guard let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else { return }
+        let stopSet = Set<Character>(["，", "。", "？", "！", "；", "\n", ",", ".", "?", "!", ";"])
+        let chars = Array(before)
+        var countToDelete = 0
+        for ch in chars.reversed() {
+            if countToDelete > 0 && stopSet.contains(ch) { break }
+            countToDelete += 1
+            if countToDelete >= 24 { break }
+        }
+        for _ in 0..<max(1, countToDelete) {
+            textDocumentProxy.deleteBackward()
+        }
+    }
+
+    private func handleBackspaceSwipeLeftClear() {
+        handleBackspaceSwipeStart()
+        handleBackspaceSwipeEnd(1)
+    }
+
+    private func handleSpaceTap() {
+        if let firstHw = activeHandwritingCandidates.first {
+            commitCandidate(firstHw)
+        } else if engine.isComposing, let first = engine.currentCandidates.first {
+            commitCandidate(first)
+        } else {
+            textDocumentProxy.insertText(" ")
+            let snap = engine.refreshPredictions(
+                documentContextBefore: textDocumentProxy.documentContextBeforeInput
+            )
+            applySnapshot(snap)
+        }
+    }
+
+    private func handleReturnTap() {
+        if let firstHw = activeHandwritingCandidates.first {
+            commitCandidate(firstHw)
+        } else if engine.isComposing {
+            let (raw, snap) = engine.commitRawComposing(
+                documentContextBefore: textDocumentProxy.documentContextBeforeInput
+            )
+            if !raw.isEmpty {
+                textDocumentProxy.insertText(raw)
+            }
+            applySnapshot(snap)
+        } else {
+            textDocumentProxy.insertText("\n")
+            let snap = engine.refreshPredictions(
+                documentContextBefore: textDocumentProxy.documentContextBeforeInput
+            )
+            applySnapshot(snap)
+        }
+    }
+
+    private func handleDirectSymbolInsertion(_ symbol: String) {
+        if !activeHandwritingCandidates.isEmpty, let firstHw = activeHandwritingCandidates.first {
+            commitCandidate(firstHw)
+        } else if engine.isComposing {
+            commitTopIfComposing()
+        }
+        textDocumentProxy.insertText(symbol)
+        let snap = engine.notifyDirectInsertion(
+            symbol,
+            documentContextBefore: textDocumentProxy.documentContextBeforeInput
+        )
+        applySnapshot(snap)
+    }
+
+    private func toggleLanguageMode() {
+        if !activeHandwritingCandidates.isEmpty {
+            clearAllHandwritingState()
+        }
+        if engine.isComposing {
+            let (raw, _) = engine.commitRawComposing(
+                documentContextBefore: textDocumentProxy.documentContextBeforeInput
+            )
+            if !raw.isEmpty {
+                textDocumentProxy.insertText(raw)
+            }
+        }
+        let nextMode: InputLanguageMode = (engine.languageMode == .chinese) ? .english : .chinese
+        shiftState = .lowercase
+        let snap = engine.setLanguageMode(
+            nextMode,
+            documentContextBefore: textDocumentProxy.documentContextBeforeInput
+        )
+        applySnapshot(snap)
+    }
+
+    private func commitTopIfComposing() {
+        guard engine.isComposing, let first = engine.currentCandidates.first else { return }
+        commitCandidate(first)
+    }
+
+    private func commitCandidate(_ candidate: Candidate) {
+        if candidate.source == .handwriting {
+            clearAllHandwritingState()
+            textDocumentProxy.insertText(candidate.text)
+            let snap = engine.notifyDirectInsertion(
+                candidate.text,
+                documentContextBefore: textDocumentProxy.documentContextBeforeInput
+            )
+            applySnapshot(snap)
+            return
+        }
+
+        let (textToInsert, snap) = engine.commitCandidate(
+            candidate,
+            documentContextBefore: textDocumentProxy.documentContextBeforeInput
+        )
+        if !textToInsert.isEmpty {
+            textDocumentProxy.insertText(textToInsert)
+        }
+        applySnapshot(snap)
+    }
+}
