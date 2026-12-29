@@ -22,7 +22,7 @@ final class MainViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "搜狗风 26 键 v1.4.7"
+        title = "搜狗风 26 键 v1.4.8"
         view.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1.0)
         setupBaseLayout()
         renderSelectedTab()
@@ -129,6 +129,22 @@ final class MainViewController: UIViewController {
             KeyboardSettings.shared.hapticFeedbackEnabled = $0
         })
         contentStack.addArrangedSubview(coreCard)
+
+        let diagCard = makeCard(title: "纠错数据自动上报（私有 GitHub 仓库）")
+        diagCard.addArrangedSubview(makeBodyLabel(
+            "目标私有仓库：1145-abc/SogouStyleKB-Logs（仅你自己与授权助手可见，源码和 IPA 不含任何密钥）。\n" +
+            "1. 点下方按钮打开 GitHub 创建 Fine-grained Token：Repository access 选 Only select repositories → SogouStyleKB-Logs，权限只勾 Contents: Read and write。\n" +
+            "2. 生成并复制 Token 后，切到任意输入框打开本键盘，点左上角 ⌄ → 底部「日志」→「绑定剪贴板 Token」。\n" +
+            "3. 绑定后后台自动批量上传 26 键触控偏移、邻键误按与纠错样本（密码框/验证码框自动停采，随时可在抽屉切换「纯坐标零汉字」或关闭）。"
+        ))
+        diagCard.addArrangedSubview(makePrimaryButton(title: "前往 GitHub 创建专用 Token", action: #selector(openGitHubTokenPage)))
+        contentStack.addArrangedSubview(diagCard)
+    }
+
+    @objc private func openGitHubTokenPage() {
+        if let url = URL(string: "https://github.com/settings/personal-access-tokens/new") {
+            UIApplication.shared.open(url)
+        }
     }
 
     // MARK: - Tab 1: Hamster-Style Customization

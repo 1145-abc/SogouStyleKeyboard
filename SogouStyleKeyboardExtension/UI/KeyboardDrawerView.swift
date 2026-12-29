@@ -16,18 +16,21 @@ public final class KeyboardDrawerView: UIView {
         case fuzzyPinyin
         case toggleHaptics
         case toggleSwipeDown
+        case diagnostics
     }
 
     public var onAction: ((DrawerAction) -> Void)?
     public var onInsertText: ((String) -> Void)?
+    public var onStatusToast: ((String) -> Void)?
     public var onClose: (() -> Void)?
 
     private var tileButtons: [DrawerTileButton] = []
     private let hapticQuickButton = UIButton(type: .custom)
     private let swipeDownQuickButton = UIButton(type: .custom)
+    private let diagQuickButton = UIButton(type: .custom)
     private let closeQuickButton = UIButton(type: .custom)
 
-    // Sub-panel shared container for Clipboard History (max 20) & Preset Phrases
+    // Sub-panel shared container for Clipboard History (max 20), Preset Phrases & Diagnostics
     private let subPanelContainer = UIView()
     private let subBackButton = UIButton(type: .custom)
     private let subTitleLabel = UILabel()
@@ -39,10 +42,13 @@ public final class KeyboardDrawerView: UIView {
         case none
         case clipboard
         case phrases
+        case diagnostics
     }
     private var subPanelMode: SubPanelMode = .none
     private var hasFullAccessFlag: Bool = false
     private var lastSubListWidth: CGFloat = 0
+    private var lastHandwritingFlag: Bool = false
+    private var lastOverlayFlag: Bool = false
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -70,13 +76,14 @@ public final class KeyboardDrawerView: UIView {
         }
 
         // Compact bottom quick-switches (guaranteed to work locally even on sideloaded free Apple IDs!)
-        for btn in [hapticQuickButton, swipeDownQuickButton, closeQuickButton] {
-            btn.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .medium)
+        for btn in [hapticQuickButton, swipeDownQuickButton, diagQuickButton, closeQuickButton] {
+            btn.titleLabel?.font = .systemFont(ofSize: 12, weight: .medium)
             btn.layer.cornerRadius = 8
             addSubview(btn)
         }
         hapticQuickButton.addTarget(self, action: #selector(handleHapticQuickTap), for: .touchUpInside)
         swipeDownQuickButton.addTarget(self, action: #selector(handleSwipeDownQuickTap), for: .touchUpInside)
+        diagQuickButton.addTarget(self, action: #selector(handleDiagQuickTap), for: .touchUpInside)
         closeQuickButton.setTitle("收起", for: .normal)
         closeQuickButton.addTarget(self, action: #selector(handleCloseQuickTap), for: .touchUpInside)
 
@@ -119,6 +126,8 @@ public final class KeyboardDrawerView: UIView {
     }
 
     public func refreshState(isHandwritingPanel: Bool, isOverlayEnabled: Bool) {
+        lastHandwritingFlag = isHandwritingPanel
+        lastOverlayFlag = isOverlayEnabled
         backgroundColor = KeyboardTheme.panelOverlaySurface
         subPanelContainer.backgroundColor = KeyboardTheme.panelOverlaySurface
         subBackButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
@@ -156,8 +165,23 @@ public final class KeyboardDrawerView: UIView {
         swipeDownQuickButton.backgroundColor = swipeDownOn ? KeyboardTheme.keyAccentFill : KeyboardTheme.drawerTileFill
         swipeDownQuickButton.setTitleColor(swipeDownOn ? KeyboardTheme.keyAccentTextColor : KeyboardTheme.mutedText, for: .normal)
 
+        let diag = TypingDiagnosticsStore.shared
+        diagQuickButton.setTitle(diag.compactBadgeTitle, for: .normal)
+        let diagActive = diag.isAutoUploadEnabled && diag.hasBoundToken
+        diagQuickButton.backgroundColor = diagActive ? KeyboardTheme.keyAccentFill : KeyboardTheme.drawerTileFill
+        diagQuickButton.setTitleColor(diagActive ? KeyboardTheme.keyAccentTextColor : KeyboardTheme.mutedText, for: .normal)
+
         closeQuickButton.backgroundColor = KeyboardTheme.drawerTileFill
         closeQuickButton.setTitleColor(KeyboardTheme.primaryText, for: .normal)
+    }
+
+    public func showDiagnosticsPanel(hasFullAccess: Bool) {
+        hasFullAccessFlag = hasFullAccess
+        subPanelMode = .diagnostics
+        subPanelContainer.isHidden = false
+        subClearButton.isHidden = true
+        subTitleLabel.text = "纠错日志 · 私有上报"
+        rebuildSubList()
     }
 
     public func showClipboardPanel(hasFullAccess: Bool) {
@@ -216,11 +240,12 @@ public final class KeyboardDrawerView: UIView {
         }
 
         let quickY = h - bottomStripH - 8
-        let quickGap: CGFloat = 10
-        let quickW = (w - padX * 2 - quickGap * 2) / 3.0
+        let quickGap: CGFloat = 8
+        let quickW = (w - padX * 2 - quickGap * 3) / 4.0
         hapticQuickButton.frame = CGRect(x: padX, y: quickY, width: quickW, height: bottomStripH)
-        swipeDownQuickButton.frame = CGRect(x: padX + quickW + quickGap, y: quickY, width: quickW, height: bottomStripH)
-        closeQuickButton.frame = CGRect(x: padX + (quickW + quickGap) * 2, y: quickY, width: quickW, height: bottomStripH)
+        swipeDownQuickButton.frame = CGRect(x: padX + (quickW + quickGap), y: quickY, width: quickW, height: bottomStripH)
+        diagQuickButton.frame = CGRect(x: padX + (quickW + quickGap) * 2, y: quickY, width: quickW, height: bottomStripH)
+        closeQuickButton.frame = CGRect(x: padX + (quickW + quickGap) * 3, y: quickY, width: quickW, height: bottomStripH)
 
         subPanelContainer.frame = bounds
         subBackButton.frame = CGRect(x: 14, y: 6, width: 70, height: 30)
@@ -313,6 +338,54 @@ public final class KeyboardDrawerView: UIView {
                 y += rowH + gap
             }
 
+        case .diagnostics:
+            subHintLabel.isHidden = true
+            let diag = TypingDiagnosticsStore.shared
+            let infoCard = UILabel()
+            infoCard.numberOfLines = 0
+            infoCard.font = .systemFont(ofSize: 12)
+            infoCard.textColor = KeyboardTheme.mutedText
+            infoCard.backgroundColor = KeyboardTheme.drawerTileFill
+            infoCard.layer.cornerRadius = 9
+            infoCard.layer.masksToBounds = true
+            let tokenLine = diag.hasBoundToken ? "已绑定（\(diag.maskedToken)）" : "未绑定（复制 Fine-grained Token 后点下方绑定）"
+            let accessLine = hasFullAccessFlag ? "已开" : "未开（需开启完全访问）"
+            infoCard.text = "  仓库：\(diag.targetRepo)（私有）\n  Token：\(tokenLine)\n  待传：\(diag.pendingEventCount) 条 · 状态：\(diag.lastUploadStatus) · 完全访问：\(accessLine)"
+            infoCard.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: 58)
+            subScroll.addSubview(infoCard)
+            y += 58 + gap
+
+            func addDiagButton(_ title: String, accent: Bool = false, destructive: Bool = false, action: Selector) {
+                let btn = UIButton(type: .custom)
+                btn.frame = CGRect(x: pad, y: y, width: w - pad * 2, height: 36)
+                btn.layer.cornerRadius = 9
+                btn.titleLabel?.font = .systemFont(ofSize: 13.5, weight: accent ? .semibold : .medium)
+                if accent {
+                    btn.backgroundColor = KeyboardTheme.keyAccentFill
+                    btn.setTitleColor(KeyboardTheme.keyAccentTextColor, for: .normal)
+                } else {
+                    btn.backgroundColor = KeyboardTheme.drawerTileFill
+                    btn.setTitleColor(
+                        destructive ? UIColor(red: 1.0, green: 0.48, blue: 0.46, alpha: 1.0) : KeyboardTheme.primaryText,
+                        for: .normal
+                    )
+                }
+                btn.setTitle(title, for: .normal)
+                btn.addTarget(self, action: action, for: .touchUpInside)
+                subScroll.addSubview(btn)
+                y += 36 + gap
+            }
+
+            addDiagButton(diag.hasBoundToken ? "重新绑定剪贴板 Token" : "绑定剪贴板 Token（自动验证上传）", accent: !diag.hasBoundToken, action: #selector(handleDiagBindToken))
+            addDiagButton("立即上传到私有仓库（待传 \(diag.pendingEventCount) 条）", accent: diag.hasBoundToken, action: #selector(handleDiagUploadNow))
+            addDiagButton("自动采样与上报：\(diag.isAutoUploadEnabled ? "已开启" : "已关闭")", action: #selector(handleDiagToggleAuto))
+            addDiagButton("脱敏档位：\(diag.privacyMode.displayName)（点击切换）", action: #selector(handleDiagTogglePrivacy))
+            addDiagButton("复制脱敏 JSON 到剪贴板（手动备份）", action: #selector(handleDiagCopyJSON))
+            addDiagButton("清空本地待传日志", destructive: true, action: #selector(handleDiagClearLogs))
+            if diag.hasBoundToken {
+                addDiagButton("解除 Token 绑定", destructive: true, action: #selector(handleDiagUnbindToken))
+            }
+
         case .none:
             break
         }
@@ -365,6 +438,72 @@ public final class KeyboardDrawerView: UIView {
 
     @objc private func handleSwipeDownQuickTap() {
         onAction?(.toggleSwipeDown)
+    }
+
+    @objc private func handleDiagQuickTap() {
+        onAction?(.diagnostics)
+    }
+
+    @objc private func handleDiagBindToken() {
+        let res = TypingDiagnosticsStore.shared.bindTokenFromPasteboard(hasFullAccess: hasFullAccessFlag)
+        onStatusToast?(res.message)
+        refreshState(isHandwritingPanel: lastHandwritingFlag, isOverlayEnabled: lastOverlayFlag)
+        rebuildSubList()
+        if res.ok {
+            TypingDiagnosticsStore.shared.uploadNow(hasFullAccess: hasFullAccessFlag, allowEmptyPing: true) { [weak self] _, msg in
+                self?.onStatusToast?(msg)
+                self?.rebuildSubList()
+            }
+        }
+    }
+
+    @objc private func handleDiagUploadNow() {
+        onStatusToast?("正在上传到私有仓库…")
+        TypingDiagnosticsStore.shared.uploadNow(hasFullAccess: hasFullAccessFlag, allowEmptyPing: true) { [weak self] _, msg in
+            self?.onStatusToast?(msg)
+            self?.rebuildSubList()
+        }
+    }
+
+    @objc private func handleDiagToggleAuto() {
+        let diag = TypingDiagnosticsStore.shared
+        diag.isAutoUploadEnabled = !diag.isAutoUploadEnabled
+        onStatusToast?(diag.isAutoUploadEnabled ? "已开启自动采样与上报" : "已关闭自动采样与上报")
+        refreshState(isHandwritingPanel: lastHandwritingFlag, isOverlayEnabled: lastOverlayFlag)
+        rebuildSubList()
+    }
+
+    @objc private func handleDiagTogglePrivacy() {
+        let diag = TypingDiagnosticsStore.shared
+        diag.privacyMode = (diag.privacyMode == .corrections) ? .pureCoords : .corrections
+        onStatusToast?("脱敏档位：\(diag.privacyMode.displayName)")
+        rebuildSubList()
+    }
+
+    @objc private func handleDiagCopyJSON() {
+        guard hasFullAccessFlag else {
+            onStatusToast?("需开启「允许完全访问」才能写入剪贴板")
+            return
+        }
+        if let json = TypingDiagnosticsStore.shared.buildJSONString() {
+            UIPasteboard.general.string = json
+            onStatusToast?("已复制脱敏诊断 JSON 到剪贴板")
+        } else {
+            onStatusToast?("生成诊断 JSON 失败")
+        }
+    }
+
+    @objc private func handleDiagClearLogs() {
+        TypingDiagnosticsStore.shared.clearLocalLogs()
+        onStatusToast?("已清空本地待传日志")
+        rebuildSubList()
+    }
+
+    @objc private func handleDiagUnbindToken() {
+        TypingDiagnosticsStore.shared.unbindToken()
+        onStatusToast?("已解除本地 Token 绑定")
+        refreshState(isHandwritingPanel: lastHandwritingFlag, isOverlayEnabled: lastOverlayFlag)
+        rebuildSubList()
     }
 
     @objc private func handleCloseQuickTap() {

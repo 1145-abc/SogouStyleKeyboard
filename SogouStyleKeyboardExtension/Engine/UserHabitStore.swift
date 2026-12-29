@@ -207,6 +207,22 @@ public final class UserHabitStore {
         return snapshot.bigrams.values.reduce(0) { $0 + $1.count }
     }
 
+    public func exportKeyConfusions() -> [String: [String: Int]] {
+        lock.lock()
+        defer { lock.unlock() }
+        var out: [String: [String: Int]] = [:]
+        for (typed, map) in snapshot.keyConfusions {
+            var inner: [String: Int] = [:]
+            for (intended, stat) in map where stat.count > 0 {
+                inner[intended] = stat.count
+            }
+            if !inner.isEmpty {
+                out[typed] = inner
+            }
+        }
+        return out
+    }
+
     public func resetAllHabits() {
         lock.lock()
         snapshot = Snapshot()

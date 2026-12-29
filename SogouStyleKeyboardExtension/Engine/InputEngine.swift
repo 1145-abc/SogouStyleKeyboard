@@ -143,6 +143,11 @@ public final class InputEngine {
         documentContextBefore: String?
     ) -> (textToInsert: String, snapshot: EngineSnapshot) {
         let previous = lastCommittedToken ?? extractPreviousToken(from: documentContextBefore, isEnglish: languageMode == .english)
+        let rawComposingBeforeCommit = composingText
+        let top1BeforeCommit = currentCandidates.first?.text
+        let pickedRank = currentCandidates.firstIndex(where: {
+            $0.text == candidate.text && $0.consumedLength == candidate.consumedLength
+        }) ?? 0
 
         let consumedSyllables: [String]
         if languageMode == .chinese && candidate.consumedLength > 0 {
@@ -163,6 +168,20 @@ public final class InputEngine {
         }
 
         let isEnglishToken = (languageMode == .english) || candidate.source == .englishWord
+
+        if !rawComposingBeforeCommit.isEmpty,
+           pickedRank >= 1,
+           let top1 = top1BeforeCommit,
+           top1 != candidate.text,
+           candidate.source != .prediction && candidate.source != .punctuation {
+            TypingDiagnosticsStore.shared.recordRerankPick(
+                code: rawComposingBeforeCommit,
+                top1: top1,
+                picked: candidate.text,
+                rank: pickedRank,
+                isEnglish: isEnglishToken
+            )
+        }
 
         // Auto-compound learning (自造词)
         if !isEnglishToken && !consumedSyllables.isEmpty {
@@ -208,6 +227,12 @@ public final class InputEngine {
                 mistypedCode: mistyped,
                 intendedWord: candidate.text,
                 intendedPinyin: consumedPinyinKey
+            )
+            TypingDiagnosticsStore.shared.recordTypoRepair(
+                mistypedCode: mistyped,
+                intendedWord: candidate.text,
+                intendedPinyin: consumedPinyinKey,
+                isEnglish: isEnglishToken
             )
             lastClearedRawCode = nil
             peakComposingBeforeDelete = nil

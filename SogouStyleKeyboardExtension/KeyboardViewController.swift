@@ -77,6 +77,7 @@ public final class KeyboardViewController: UIInputViewController {
         updateSystemAppearanceMode()
         reloadCustomization()
         refreshReturnKeyAppearance()
+        syncDiagnosticsSecureState()
         let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
         cachedDocContext = String(ctx.suffix(36))
         applyEnglishAutoCapitalizationIfNeeded()
@@ -89,6 +90,7 @@ public final class KeyboardViewController: UIInputViewController {
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         qwertyView.cancelAllActiveTouches()
+        TypingDiagnosticsStore.shared.maybeAutoUpload(hasFullAccess: hasFullAccess)
     }
 
     public override func viewDidLayoutSubviews() {
@@ -97,6 +99,7 @@ public final class KeyboardViewController: UIInputViewController {
         guard curSize.width > 0 && curSize.height > 0 else { return }
         if curSize != lastLaidOutSize {
             lastLaidOutSize = curSize
+            TypingDiagnosticsStore.shared.updateGeometry(keyboardSize: curSize, screenSize: UIScreen.main.bounds.size)
             qwertyView.setNeedsLayout()
             numpadView.setNeedsLayout()
             symbolView.setNeedsLayout()
@@ -128,6 +131,7 @@ public final class KeyboardViewController: UIInputViewController {
             reloadCustomization()
         }
         refreshReturnKeyAppearance()
+        syncDiagnosticsSecureState()
         let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
         cachedDocContext = String(ctx.suffix(36))
         applyEnglishAutoCapitalizationIfNeeded()
@@ -333,6 +337,9 @@ public final class KeyboardViewController: UIInputViewController {
         }
         drawerView.onInsertText = { [weak self] text in
             self?.handleDirectSymbolInsertion(text)
+        }
+        drawerView.onStatusToast = { [weak self] message in
+            self?.flashToast(message)
         }
         drawerView.onClose = { [weak self] in
             self?.setDrawerOpen(false)
@@ -643,7 +650,17 @@ public final class KeyboardViewController: UIInputViewController {
             CustomConfigStore.shared.update { $0.enableSwipeDown = next }
             reloadCustomization()
             flashToast(next ? "已开启下划手势" : "已关闭下划手势")
+
+        case .diagnostics:
+            drawerView.showDiagnosticsPanel(hasFullAccess: hasFullAccess)
         }
+    }
+
+    private func syncDiagnosticsSecureState() {
+        let isSecure = textDocumentProxy.isSecureTextEntry == true
+        let ct = textDocumentProxy.textContentType
+        let sensitiveContent = (ct == .password || ct == .newPassword || ct == .oneTimeCode || ct == .creditCardNumber)
+        TypingDiagnosticsStore.shared.isPausedForSecureField = isSecure || sensitiveContent
     }
 
     private func toggleOverlayHandwriting() {
@@ -792,6 +809,7 @@ public final class KeyboardViewController: UIInputViewController {
     // MARK: - Input Actions
 
     private func handleLetterInput(_ letter: String) {
+        syncDiagnosticsSecureState()
         if isDrawerOpen { setDrawerOpen(false) }
         if !activeHandwritingCandidates.isEmpty {
             clearAllHandwritingState()

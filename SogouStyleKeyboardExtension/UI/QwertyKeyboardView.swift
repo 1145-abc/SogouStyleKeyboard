@@ -83,6 +83,8 @@ public final class QwertyKeyboardView: UIView {
         var key: KeyCapButton
         var startPoint: CGPoint
         var startTime: CFAbsoluteTime
+        var wasOutsideFrame: Bool
+        var wasSlideCorrected: Bool = false
         var gesture: KeyVisualGesture = .primary
         var didFlush: Bool = false
         var isSwipeLeftClearActive: Bool = false
@@ -94,10 +96,11 @@ public final class QwertyKeyboardView: UIView {
         var longPressTimer: Timer?
         var repeatTimer: Timer?
 
-        init(key: KeyCapButton, startPoint: CGPoint, startTime: CFAbsoluteTime) {
+        init(key: KeyCapButton, startPoint: CGPoint, startTime: CFAbsoluteTime, wasOutsideFrame: Bool) {
             self.key = key
             self.startPoint = startPoint
             self.startTime = startTime
+            self.wasOutsideFrame = wasOutsideFrame
             self.lastX = startPoint.x
         }
 
@@ -217,7 +220,7 @@ public final class QwertyKeyboardView: UIView {
             }
 
             let id = ObjectIdentifier(touch)
-            let session = TouchSession(key: btn, startPoint: pt, startTime: now)
+            let session = TouchSession(key: btn, startPoint: pt, startTime: now, wasOutsideFrame: !btn.frame.contains(pt))
             activeTouches[id] = session
 
             btn.setExternalVisualState(pressed: true, gesture: .primary)
@@ -314,6 +317,8 @@ public final class QwertyKeyboardView: UIView {
                         session.key.setExternalVisualState(pressed: false, gesture: .primary)
                         session.key = target
                         session.startPoint = pt
+                        session.wasSlideCorrected = true
+                        session.wasOutsideFrame = false
                         target.setExternalVisualState(pressed: true, gesture: .primary)
                         if target.showsPopup && !target.primaryTitle.isEmpty {
                             target.showExternalCallout(text: target.primaryTitle, accented: false)
@@ -389,6 +394,37 @@ public final class QwertyKeyboardView: UIView {
         updateCalloutAfterTouchRemoval()
     }
 
+    private func recordTouchDiagnostic(
+        for session: TouchSession,
+        at point: CGPoint,
+        cancelledRecovered: Bool = false,
+        rollover: Bool = false
+    ) {
+        let key = session.key
+        let keyId: String?
+        if key.isLetterKey {
+            keyId = key.primaryTitle.lowercased()
+        } else if key.behavior == .backspace {
+            keyId = "backspace"
+        } else if key.behavior == .spaceTrackpad {
+            keyId = "space"
+        } else {
+            keyId = nil
+        }
+        guard let id = keyId, !id.isEmpty else { return }
+        let dx = point.x - key.frame.midX
+        let dy = point.y - key.frame.midY
+        TypingDiagnosticsStore.shared.recordKeyTouch(
+            keyId: id,
+            dx: dx,
+            dy: dy,
+            wasOutsideFrame: session.wasOutsideFrame,
+            wasSlideCorrected: session.wasSlideCorrected,
+            wasCancelledRecovered: cancelledRecovered,
+            wasRollover: rollover
+        )
+    }
+
     private func flushSessionForRollover(_ session: TouchSession) {
         guard !session.didFlush else { return }
         session.didFlush = true
@@ -396,6 +432,7 @@ public final class QwertyKeyboardView: UIView {
         session.key.dismissExternalCard()
         session.key.setExternalVisualState(pressed: false, gesture: .primary)
         KeyCapButton.hideGlobalCallout()
+        recordTouchDiagnostic(for: session, at: session.startPoint, rollover: true)
         session.key.onTap?()
     }
 
@@ -417,6 +454,7 @@ public final class QwertyKeyboardView: UIView {
             let elapsed = CFAbsoluteTimeGetCurrent() - session.startTime
             let dist = hypot(endPoint.x - session.startPoint.x, endPoint.y - session.startPoint.y)
             if session.key.behavior == .standard && session.key.isLetterKey && finalGesture == .primary && elapsed < 0.16 && dist < 14.0 {
+                recordTouchDiagnostic(for: session, at: session.startPoint, cancelledRecovered: true)
                 session.key.onTap?()
             } else if wasTrackpad {
                 session.key.onTrackpadEnd?()
@@ -440,6 +478,7 @@ public final class QwertyKeyboardView: UIView {
                     session.key.onSecondary?()
                 }
             case .primary:
+                recordTouchDiagnostic(for: session, at: session.startPoint)
                 session.key.onTap?()
             }
 
@@ -451,6 +490,7 @@ public final class QwertyKeyboardView: UIView {
                     session.key.onSwipeLeft?()
                 }
             } else if !hadRepeat {
+                recordTouchDiagnostic(for: session, at: session.startPoint)
                 session.key.onTap?()
             }
 
@@ -458,6 +498,7 @@ public final class QwertyKeyboardView: UIView {
             if wasTrackpad {
                 session.key.onTrackpadEnd?()
             } else {
+                recordTouchDiagnostic(for: session, at: session.startPoint)
                 session.key.onTap?()
             }
 

@@ -23,6 +23,7 @@
 		63D1FB53BACED5E3DC64265E /* PinyinSegmenter.swift */ = {isa = PBXBuildFile; fileRef = EE0D8E462F3DB7EF8BDECA17 /* PinyinSegmenter.swift */; };
 		A3621E66D06F0EBFF9E3C46F /* LexiconStore.swift */ = {isa = PBXBuildFile; fileRef = A1335C3389209F650B301826 /* LexiconStore.swift */; };
 		AF4BD5DB4C46196C50464346 /* UserHabitStore.swift */ = {isa = PBXBuildFile; fileRef = EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */; };
+		B9C4D2A1E7F038625A1C8E4F /* TypingDiagnosticsStore.swift */ = {isa = PBXBuildFile; fileRef = C4E8A713D295B06F4E2A91D3 /* TypingDiagnosticsStore.swift */; };
 		57A8BD37603D5659BA8C1EF3 /* PredictionEngine.swift */ = {isa = PBXBuildFile; fileRef = 615ABDFF486A5C29D5015293 /* PredictionEngine.swift */; };
 		45DF1E235E5C9DDF92657D18 /* InputEngine.swift */ = {isa = PBXBuildFile; fileRef = 86948002510C7C83FFC06904 /* InputEngine.swift */; };
 		F549065F29F2096B6566C482 /* TypoCorrector.swift */ = {isa = PBXBuildFile; fileRef = DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */; };
@@ -88,6 +89,7 @@
 		EE0D8E462F3DB7EF8BDECA17 /* PinyinSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "PinyinSegmenter.swift"; path = "SogouStyleKeyboardExtension/Engine/PinyinSegmenter.swift"; sourceTree = SOURCE_ROOT; };
 		A1335C3389209F650B301826 /* LexiconStore.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "LexiconStore.swift"; path = "SogouStyleKeyboardExtension/Engine/LexiconStore.swift"; sourceTree = SOURCE_ROOT; };
 		EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "UserHabitStore.swift"; path = "SogouStyleKeyboardExtension/Engine/UserHabitStore.swift"; sourceTree = SOURCE_ROOT; };
+		C4E8A713D295B06F4E2A91D3 /* TypingDiagnosticsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "TypingDiagnosticsStore.swift"; path = "SogouStyleKeyboardExtension/Engine/TypingDiagnosticsStore.swift"; sourceTree = SOURCE_ROOT; };
 		615ABDFF486A5C29D5015293 /* PredictionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "PredictionEngine.swift"; path = "SogouStyleKeyboardExtension/Engine/PredictionEngine.swift"; sourceTree = SOURCE_ROOT; };
 		86948002510C7C83FFC06904 /* InputEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "InputEngine.swift"; path = "SogouStyleKeyboardExtension/Engine/InputEngine.swift"; sourceTree = SOURCE_ROOT; };
 		DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.swift"; name = "TypoCorrector.swift"; path = "SogouStyleKeyboardExtension/Engine/TypoCorrector.swift"; sourceTree = SOURCE_ROOT; };
@@ -190,6 +192,7 @@
 				EE0D8E462F3DB7EF8BDECA17 /* PinyinSegmenter.swift */,
 				A1335C3389209F650B301826 /* LexiconStore.swift */,
 				EDBE6E6504D32EE08278E3E7 /* UserHabitStore.swift */,
+				C4E8A713D295B06F4E2A91D3 /* TypingDiagnosticsStore.swift */,
 				615ABDFF486A5C29D5015293 /* PredictionEngine.swift */,
 				86948002510C7C83FFC06904 /* InputEngine.swift */,
 				DD60E07BF819C2FDA70EF7B8 /* TypoCorrector.swift */,
@@ -359,6 +362,7 @@
 				63D1FB53BACED5E3DC64265E,
 				A3621E66D06F0EBFF9E3C46F,
 				AF4BD5DB4C46196C50464346,
+				B9C4D2A1E7F038625A1C8E4F,
 				57A8BD37603D5659BA8C1EF3,
 				45DF1E235E5C9DDF92657D18,
 				F549065F29F2096B6566C482,
@@ -433,7 +437,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 147;
+				CURRENT_PROJECT_VERSION = 148;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SogouStyleKB/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -441,7 +445,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.7;
+				MARKETING_VERSION = 1.4.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -454,7 +458,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 147;
+				CURRENT_PROJECT_VERSION = 148;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SogouStyleKB/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -462,7 +466,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.7;
+				MARKETING_VERSION = 1.4.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -475,7 +479,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 147;
+				CURRENT_PROJECT_VERSION = 148;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SogouStyleKeyboardExtension/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -484,7 +488,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.4.7;
+				MARKETING_VERSION = 1.4.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB.Keyboard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -498,7 +502,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 147;
+				CURRENT_PROJECT_VERSION = 148;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SogouStyleKeyboardExtension/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -507,7 +511,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.4.7;
+				MARKETING_VERSION = 1.4.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.custom.SogouStyleKB.Keyboard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
