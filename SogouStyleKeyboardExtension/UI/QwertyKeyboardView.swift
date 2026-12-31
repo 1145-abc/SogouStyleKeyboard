@@ -169,23 +169,72 @@ public final class QwertyKeyboardView: UIView {
         return nearestKey(to: point, maxGapDistance: 36.0)
     }
 
+    /// Per-key ergonomic hit-center offsets (pt) calibrated from 62 real typing logs (10,282 taps on 402x276).
+    /// Damped to ~45% of measured mean (dx, dy) and clamped to ±4.5pt X / ±3.8pt Y so neighbors are never swallowed.
+    private static let calibratedKeyOffsets: [String: (dx: CGFloat, dy: CGFloat)] = [
+        // Row 1 (thumb reaches up -> lands low; outer Q/P pull inward)
+        "q": ( 4.5,  2.7), "w": ( 1.7,  2.3), "e": ( 1.2,  2.0), "r": (-1.2,  3.6), "t": (-0.1,  2.9),
+        "y": ( 0.6,  3.2), "u": ( 1.2,  2.1), "i": ( 1.0,  1.0), "o": (-1.6,  0.5), "p": (-4.5,  3.2),
+        // Row 2 (home row -> near-zero Y; F left-biased, G right-biased toward H)
+        "a": ( 0.0,  0.3), "s": ( 0.2,  1.1), "d": ( 0.3, -0.5), "f": (-3.2,  1.6), "g": ( 2.4,  1.0),
+        "h": ( 0.3,  0.0), "j": ( 0.2,  1.5), "k": ( 1.6,  0.2), "l": ( 0.4, -0.2),
+        // Row 3 (thumb reaches down -> lands high; Z pulls right toward X, N pulls left toward B)
+        "z": ( 4.3, -2.0), "x": (-1.4, -2.8), "c": (-0.5, -3.8), "v": ( 0.9, -2.2),
+        "b": ( 0.0, -2.9), "n": (-2.1, -0.9), "m": (-1.2, -1.2),
+        // Function keys
+        "backspace": (-2.5, -0.9),
+        "space": ( 4.5, -2.6)
+    ]
+
+    private func calibratedHitFrame(for btn: KeyCapButton) -> CGRect {
+        let keyId: String?
+        if btn.isLetterKey {
+            keyId = btn.primaryTitle.lowercased()
+        } else if btn.behavior == .backspace {
+            keyId = "backspace"
+        } else if btn.behavior == .spaceTrackpad {
+            keyId = "space"
+        } else {
+            keyId = nil
+        }
+        guard let id = keyId, let offset = Self.calibratedKeyOffsets[id] else {
+            return btn.frame
+        }
+        let sx = bounds.width > 0 ? (bounds.width / 402.0) : 1.0
+        let sy = bounds.height > 0 ? (bounds.height / 276.0) : 1.0
+        return btn.frame.offsetBy(dx: offset.dx * sx, dy: offset.dy * sy)
+    }
+
     private func nearestKey(to point: CGPoint, maxGapDistance: CGFloat = 44.0) -> KeyCapButton? {
-        // 1. Direct hit on any key button
-        for btn in allInteractiveButtons where !btn.isHidden && btn.frame.contains(point) {
-            return btn
+        // 1. Check calibrated hit frames; if boundary overlap occurs (1-4pt), break ties by distance to calibrated anchor.
+        var bestInsideBtn: KeyCapButton?
+        var bestInsideDistSq: CGFloat = .greatestFiniteMagnitude
+        for btn in allInteractiveButtons where !btn.isHidden {
+            let cf = calibratedHitFrame(for: btn)
+            if cf.contains(point) {
+                let insetX = min(14.0, cf.width * 0.5)
+                let anchorX = min(max(point.x, cf.minX + insetX), cf.maxX - insetX)
+                let anchorY = cf.midY
+                let dx = point.x - anchorX
+                let dy = point.y - anchorY
+                let dSq = dx * dx + dy * dy
+                if dSq < bestInsideDistSq {
+                    bestInsideDistSq = dSq
+                    bestInsideBtn = btn
+                }
+            }
         }
-        // 2. Ergonomic thumb bias: human thumbs land ~2.5pt lower than visual key center;
-        //    biasing gap lookup slightly upward prevents bottom-edge taps from jumping to the row below!
-        let adjusted = CGPoint(x: point.x, y: point.y - 2.5)
-        for btn in allInteractiveButtons where !btn.isHidden && btn.frame.contains(adjusted) {
-            return btn
+        if let hit = bestInsideBtn {
+            return hit
         }
+
+        // 2. Inter-key gap lookup against calibrated frames (no fixed downward bias that hurts Row 3).
         var bestBtn: KeyCapButton?
         var bestDistSq: CGFloat = maxGapDistance * maxGapDistance
         for btn in allInteractiveButtons where !btn.isHidden {
-            let f = btn.frame
-            let dx = max(0, max(f.minX - adjusted.x, adjusted.x - f.maxX))
-            let dy = max(0, max(f.minY - adjusted.y, adjusted.y - f.maxY))
+            let cf = calibratedHitFrame(for: btn)
+            let dx = max(0, max(cf.minX - point.x, point.x - cf.maxX))
+            let dy = max(0, max(cf.minY - point.y, point.y - cf.maxY))
             let dSq = dx * dx + dy * dy
             if dSq < bestDistSq {
                 bestDistSq = dSq

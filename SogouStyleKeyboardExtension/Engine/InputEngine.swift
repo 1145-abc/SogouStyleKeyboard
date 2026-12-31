@@ -495,31 +495,43 @@ public final class InputEngine {
         // 1. Evaluate ALL Top-K segmentations (fixes `changan -> 长按/长安`, `fangan -> 方案`, `xian -> 西安`!)
         for (pathIdx, seg) in allSegs.enumerated() where seg.syllables.count >= 2 {
             let fullKey = seg.syllables.joined(separator: " ")
+            // When user typed a valid single syllable (e.g. `jie`, `xie`, `kuai`), do NOT let an alternate
+            // 2-syllable split (`ji'e` 饥饿, `xi'e` 西鄂, `ku'ai` 酷爱) outrank the top single characters (`接`, `写`, `快`)!
+            let isAltSplitOfSingleSyllable = isValidSinglePinyin && pathIdx > 0
 
             // 1a. Personal learned phrases (自造词)
             for (idx, custom) in habitStore.customWords(forPinyinKey: fullKey).enumerated() {
-                foundExactPhrase = true
-                bestExactPhraseFreq = max(bestExactPhraseFreq, 200_000)
-                let score = 720_000.0 - Double(idx * 5000) + habitStore.unigramBoost(for: custom) * 80.0 + (prevBigrams[custom] ?? 0)
+                if !isAltSplitOfSingleSyllable {
+                    foundExactPhrase = true
+                    bestExactPhraseFreq = max(bestExactPhraseFreq, 200_000)
+                }
+                let baseScore = isAltSplitOfSingleSyllable ? 174_000.0 : 720_000.0
+                let score = baseScore - Double(idx * 5000) + habitStore.unigramBoost(for: custom) * 80.0 + (prevBigrams[custom] ?? 0)
                 appendCandidate(Candidate(text: custom, consumedLength: totalRawLen, source: .pinyinPhrase, score: score))
             }
 
-            // 1b. Exact & fuzzy phrase lookup in 65k lexicon
+            // 1b. Exact & fuzzy phrase lookup in lexicon (skip Tier-2 ext for alt splits of valid single syllables)
             let keysToCheck = (pathIdx == 0) ? expandedPhraseKeys(syllables: seg.syllables, fuzzy: fuzzy) : [fullKey]
             for (kIdx, key) in keysToCheck.enumerated() {
-                if let entries = lexicon.words(forPinyin: key) {
-                    if kIdx == 0 {
+                if let entries = lexicon.words(forPinyin: key, includeExtended: !isAltSplitOfSingleSyllable) {
+                    if kIdx == 0 && !isAltSplitOfSingleSyllable {
                         foundExactPhrase = true
                         bestExactPhraseFreq = max(bestExactPhraseFreq, entries.first?.frequency ?? 0)
                     }
                     let fuzzyPenalty = (kIdx == 0) ? 0.0 : 40_000.0
                     for entry in entries {
                         let boost = habitStore.unigramBoost(for: entry.word) * 80.0 + (prevBigrams[entry.word] ?? 0)
+                        let candScore: Double
+                        if isAltSplitOfSingleSyllable {
+                            candScore = 170_000.0 + min(Double(entry.frequency), 260_000.0) * 0.025 + min(boost, 6_000.0)
+                        } else {
+                            candScore = 360_000.0 - fuzzyPenalty + min(Double(entry.frequency), 260_000.0) + boost
+                        }
                         appendCandidate(Candidate(
                             text: entry.word,
                             consumedLength: totalRawLen,
                             source: .pinyinPhrase,
-                            score: 360_000.0 - fuzzyPenalty + min(Double(entry.frequency), 260_000.0) + boost
+                            score: candScore
                         ))
                     }
                 }
@@ -613,6 +625,7 @@ public final class InputEngine {
         // 2. Fast, smart Pinyin Typo Correction:
         // - Skips high-frequency exact phrases (`benzhong -> 笨重` stays #1),
         // - Still recovers broken vowel drops (`weshenm -> 为什么`) & low-freq flat/retroflex slips (`cifan -> 吃饭`)!
+        var foundTypoCorrection = false
         if !scheme.isShuangpin && !isValidSinglePinyin && (!foundExactPhrase || bestExactPhraseFreq < 60_000) {
             let corrections = TypoCorrector.suggestPinyinCorrections(
                 for: composingText,
@@ -622,6 +635,7 @@ public final class InputEngine {
             )
             let baseCap = primarySeg.isAllCompleteValid ? 390_000.0 : 410_000.0
             for (idx, corr) in corrections.enumerated() {
+                foundTypoCorrection = true
                 let score = min(baseCap, 220_000.0 + max(0, corr.score)) - Double(idx * 8000)
                 appendCandidate(Candidate(
                     text: corr.word,
@@ -640,6 +654,7 @@ public final class InputEngine {
                 ) {
                     let fullRepairedKey = repairedSyls.joined(separator: " ")
                     if let exactRepaired = lexicon.words(forPinyin: fullRepairedKey)?.first {
+                        foundTypoCorrection = true
                         appendCandidate(Candidate(
                             text: exactRepaired.word,
                             consumedLength: totalRawLen,
@@ -647,6 +662,7 @@ public final class InputEngine {
                             score: 395_000.0
                         ))
                     } else if let assembledRepaired = assembleSentence(syllables: repairedSyls) {
+                        foundTypoCorrection = true
                         appendCandidate(Candidate(
                             text: assembledRepaired,
                             consumedLength: totalRawLen,
@@ -699,12 +715,13 @@ public final class InputEngine {
         // - If `cleanRaw` IS a valid 1-syllable Chinese pinyin (like `ge`, `an`, `he`, `me`), Chinese chars (`个`, `按`, `和`) stay #1!
         let looksLikeEnglish = !primarySeg.isAllCompleteValid && !foundExactPhrase && !foundMixedChinesePhrase
         if cleanRaw.count >= 2 {
-            // 4a. Curated hot tech/AI words (`ChatGPT`, `Gemini`, `token`, `iPhone`, `iOS`, `WiFi`...)
+            // 4a. Curated hot tech/AI words (`ChatGPT`, `Gemini`, `DeepSeek`, `token`, `iPhone`, `iOS`, `WiFi`...)
             for (idx, hot) in lexicon.hotEnglishPrefixMatches(prefix: cleanRaw, limit: 3).enumerated() {
                 let isExact = hot.lowercased() == cleanRaw
                 let score: Double
                 if !isValidSinglePinyin && (isExact || (looksLikeEnglish && cleanRaw.count >= 3)) {
-                    score = isExact ? 520_000.0 : 380_000.0 - Double(idx * 10_000)
+                    let prefixBase = (cleanRaw.count >= 4) ? 410_000.0 : 380_000.0
+                    score = isExact ? 520_000.0 : prefixBase - Double(idx * 10_000)
                 } else {
                     score = isExact ? 115_000.0 : 75_000.0 - Double(idx * 5000)
                 }
@@ -737,9 +754,10 @@ public final class InputEngine {
                     let score = (isExact && looksLikeEnglish) ? 490_000.0 : 280_000.0
                     appendCandidate(Candidate(text: item.word, consumedLength: totalRawLen, source: .englishWord, score: score))
                 }
-                // Long non-dictionary Latin strings offered as clean fallback below real English & repaired Chinese sentences
+                // Long non-dictionary Latin strings stay below repaired Chinese typo hits (`taichabg`/`sobgde`/`jaiyige`)
                 if !matchedEnglish && looksLikeEnglish && cleanRaw.count >= 6 {
-                    appendCandidate(Candidate(text: cleanRaw, consumedLength: totalRawLen, source: .englishWord, score: 250_000.0))
+                    let rawFallbackScore: Double = foundTypoCorrection ? 195_000.0 : 250_000.0
+                    appendCandidate(Candidate(text: cleanRaw, consumedLength: totalRawLen, source: .englishWord, score: rawFallbackScore))
                 }
             }
         }

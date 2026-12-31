@@ -108,7 +108,7 @@ xu qiu	需求	519652
 ni a	你啊	517550
 tiao zheng	调整	513431
 dou fu	豆腐	511649
-shi shi	事实,实施,试试,实时,适时,时时,实事,时事	510349
+shi shi	事实,试试,实施,实时,适时,时时,实事,时事	510349
 wo men	我们	509405
 yi ge	一个,一格,一哥	508964
 zi ji	自己,字迹,子集,自给	507135
@@ -247,7 +247,7 @@ hui fu	回复,恢复,回府,汇付	501774
 sui ran	虽然	501774
 zhi jian	之间,只见,质检,指尖,质监,之剑,指间,之见	501772
 zhi hou	之后,滞后	501765
-ren wei	认为,人为	501762
+ren wei	认为,人为,人味	501762
 fang mian	方面	501743
 cai yong	采用,才用	501740
 nin de	您的	501736
@@ -4104,7 +4104,7 @@ qiao liang	桥梁	260900
 min ying qi ye	民营企业	260875
 ji yin	基因	260860
 fu yu	赋予,富裕,富余,抚育,负于,富于,馥郁,浮于	260840
-xian cheng	县城,线程,现成	260595
+xian cheng	现成,线程,县城	260595
 ying ji	应急,影集,应激,应即,迎击,应季	260570
 qu jue yu	取决于	260325
 cheng shou	承受	260250
@@ -4480,7 +4480,7 @@ men hu	门户	237785
 shen cai	身材,神采	237765
 lai xin	来信	237755
 wan mei de	完美的,完美地	237675
-shou hui	收回,受贿,手绘,收汇,受惠	237655
+shou hui	手绘,收回,受贿,收汇,受惠	240000
 zu zhang	组长,族长	237655
 qin fan ban quan	侵犯版权	237534
 gui lin	桂林	237530
@@ -5299,7 +5299,7 @@ fan si	反思	200825
 shao wei	稍微,少尉	200825
 er shou fang	二手房	200815
 bao quan	保全,抱拳	200757
-shi ming	使命,实名,十名,失明	200750
+shi ming	实名,使命,十名,失明	200750
 fu shu ji	副书记	200735
 dian tai	电台	200715
 hua li	华丽,画里,话里	200710
@@ -5669,7 +5669,7 @@ chang nian	常年,长年	186745
 fen mi	分泌	186665
 lan qiu	篮球	186650
 ru shou	入手	186615
-guan shang	观赏,关上,官商	186600
+guan shang	关上,观赏,官商	186600
 jiu lian	就连	186535
 xin xiang	心想,信箱,心向	186475
 wan cheng hou	完成后	186440
@@ -6546,7 +6546,7 @@ yin si	隐私,因私,银丝	160290
 dui wai kai fang	对外开放	160280
 yi hao	一号,一好,一毫	160245
 huo dao fu kuan	货到付款	160205
-ni xian zai	你现在	160120
+ni xian zai	你现在	95000
 gan xing qu de	感兴趣的	160110
 fu shi zhang	副市长,副师长	160095
 zhong bu	中部	160005
@@ -7597,7 +7597,7 @@ bing shi	并使,病史,病逝,兵士,并视	135460
 qie shi jia qiang	切实加强	135385
 gong yong	公用,共用,功用	135360
 shu kong	数控	135350
-jian ge	间隔	135320
+jian ge	间隔,建个	135320
 bing cheng	秉承,并成,并称,冰城	135310
 ou ran	偶然	135310
 qi mo	期末,漆膜,气模,汽摩	135295
@@ -9908,7 +9908,7 @@ qing yong	请用	102895
 tiao cao	跳槽	102895
 lue you	略有	102885
 cai hua	才华,菜花,彩画,采花	102880
-sheng jiang	生姜,升降	102878
+sheng jiang	升降,生姜	102878
 ge wu	歌舞,格物	102860
 yi xue yuan	医学院	102860
 xu mu ye	畜牧业	102830
@@ -10043,7 +10043,7 @@ he xie she hui	和谐社会	101335
 zai chan pin	在产品	101320
 xing mu	醒目	101310
 jian she gong zuo	建设工作	101305
-shang yan	上演,商演,伤眼,上沿	101300
+shang yan	上演,伤眼,商演,上沿	101300
 yi feng	一封,遗风,一峰,逸风	101285
 da xia	打下,大侠,大虾	101270
 she hui shang	社会上	101260
@@ -13289,7 +13289,7 @@ wo geng	我更	77830
 wo na	我那,我拿	77815
 geng fang bian	更方便	77810
 e gao	恶搞	77805
-hua shi	化石,画室,花式,画师,花市,滑石,花饰	77785
+hua shi	画师,化石,画室,花式,花市,滑石,花饰	180000
 sun zhong shan	孙中山	77785
 dong gua	冬瓜	77776
 nan hai zi	男孩子	77770
@@ -15031,7 +15031,7 @@ bing gan	饼干,丙肝	67175
 shun shou	顺手	67170
 xin lao	新老,辛劳	67170
 ren qing	人情,认清	67160
-song de	送的,怂得	67160
+song de	送的,怂得	110000
 fa lv xiao li	法律效力	67155
 guo shu	果树,果蔬,国书,国术	67150
 dian duo	点多	67140
@@ -17550,7 +17550,7 @@ jiu bu yong	就不用	56075
 di si shi ba tiao	第四十八条	56070
 niang jiu	酿酒	56065
 nong yong	农用	56065
-tai chang	太长,太常	56065
+tai chang	太长,太常	110000
 man tian	漫天,满天	56060
 qiang xian	抢先,抢险	56060
 wen jian jing shen	文件精神	56060
@@ -19508,7 +19508,7 @@ da xue li	大学里	49405
 guang gao she ji	广告设计	49405
 chu kou e	出口额	49380
 zhong shi ji	中世纪	49380
-kong zhi tai	控制台	49375
+kong zhi tai	控制台	120000
 wu jun	无菌,乌军	49375
 bu jiao	不叫,补觉,补交,补缴,不交,不缴,不教	49370
 mu zi	母子,募资	49370
@@ -22318,7 +22318,7 @@ you guan yao qiu	有关要求	42085
 zuo qu jia	作曲家	42085
 hui yuan fu wu	会员服务	42080
 cong tou	从头,葱头	42075
-feng hao	封号,封好	42075
+feng hao	封号,封好	120000
 lang bei	狼狈	42075
 zhi jin hai	至今还	42065
 chuang ru	闯入	42060
@@ -26200,7 +26200,7 @@ shun cong	顺从	34705
 wo zhi dao ni	我知道你	34700
 xi xi de	细细的	34700
 bao lei	堡垒,爆雷	34695
-fa ge	发个	34695
+fa ge	发个	95000
 sheng ming zhong de	生命中的	34695
 ze bi xu	则必须	34695
 ba dian	八点	34690
@@ -32992,7 +32992,7 @@ shang ceng jian zhu	上层建筑	25935
 shou huo yuan	售货员	25935
 shou qu yi zhi	首屈一指	25935
 yue jing zhou qi	月经周期	25935
-jia yi ge	加一个	25930
+jia yi ge	加一个	95000
 zhu yao mu di shi	主要目的是	25930
 lao qu	老去,老区,捞取	25925
 pao cha	泡茶	25925
@@ -36377,7 +36377,7 @@ di liu shi jiu tiao	第六十九条	22740
 gai suo	该所	22740
 jiu hen rong yi	就很容易	22740
 sheng ren da chang wei hui	省人大常委会	22740
-xu ni ji	虚拟机	22740
+xu ni ji	虚拟机	120000
 zui wang	最旺	22740
 bu xia qu	不下去	22735
 duan zi	段子,缎子	22735
@@ -36397,7 +36397,7 @@ ke yi xiang xiang	可以想象	22725
 pen qiang yan	盆腔炎	22725
 shi gan	实干,实感	22725
 ying gai ye	应该也	22725
-zhu bo	主播	22725
+zhu bo	主播	180000
 zhui ru	坠入	22725
 gun dong tiao	滚动条	22720
 men bian	门边	22720
@@ -38596,7 +38596,7 @@ nong cun fu nv	农村妇女	21045
 xian zhu wei zhi	显著位置	21045
 zhui fei	追肥	21045
 bao guan ren	保管人	21040
-cha cha	查查,叉叉	21040
+cha cha	查查,叉叉	95000
 chen zhi	称职	21040
 dui gan bu	对干部	21040
 er duo li	耳朵里	21040
@@ -40009,7 +40009,7 @@ gan liu	干流	20055
 lian bing	练兵	20055
 lian pu	脸谱	20055
 shi fen kun nan	十分困难	20055
-zhi bai	直白	20055
+zhi bai	直白	85000
 zhong di duan	中低端	20055
 liang shai	晾晒	20050
 ren he li you	任何理由	20050
@@ -40085,7 +40085,7 @@ bao wan jiao zi	包完饺子	19999
 dao ming	盗名	19999
 cai zheng bo kuan	财政拨款	19995
 di jiu ci	第九次	19995
-hua feng	画风	19995
+hua feng	画风	180000
 wang luo di zhi	网络地址	19995
 yin yue jiao yu	音乐教育	19995
 fen shui ling	分水岭	19990
@@ -50021,7 +50021,7 @@ zai chun jie	在春节	14695
 zuo chu fan ying	做出反应	14695
 bao shai	暴晒	14690
 fen nen	粉嫩	14690
-guo qi le	过期了	14690
+guo qi le	过期了	95000
 min zu guo jia	民族国家	14690
 qing ying de	轻盈的	14690
 shi jian wen ti	时间问题,实践问题	14690
@@ -54396,7 +54396,7 @@ pu fa jiao yu	普法教育	13010
 qun zhong ti yu	群众体育	13010
 shi ye ji tuan	实业集团	13010
 wei na shui ren	为纳税人	13010
-yong yong	用用	13010
+yong yong	用用	75000
 cheng jiu jiang	成就奖	13005
 dan que fa	但缺乏	13005
 fan fen lie	反分裂	13005
@@ -65387,7 +65387,7 @@ bang e	榜额	9999
 bang er tang	棒儿糖	9999
 bang er xiang	棒儿香	9999
 bang fu	帮扶	9999
-bang ge	帮个	9999
+bang ge	帮个,绑个	65000
 bang hei er	傍黑儿	9999
 bang kun	帮困	9999
 bang lang	𠳐啷	9999
@@ -65724,7 +65724,7 @@ cao dian	槽点	9999
 cao du	漕渡	9999
 cao gu	草谷,草菇	9999
 cao jiu	草就	9999
-cao kong	操控	9999
+cao kong	操控	120000
 cao mao bian	草帽辫	9999
 cao ti jian	草薙剑	9999
 cao ti jing	草薙京	9999
@@ -68920,7 +68920,7 @@ sha qian er	砂浅儿	9999
 sha que	傻缺	9999
 sha shu	杀熟	9999
 sha wan yi	啥玩意	9999
-sha ye	啥也	9999
+sha ye	啥也	75000
 sha ying	沙鹰	9999
 sha yong	啥用	9999
 shai wa	晒娃	9999
@@ -74583,7 +74583,7 @@ wai jiao guan xi	外交关系	9120
 wang shang chuang ye	网上创业	9120
 wu ti tou di	五体投地	9120
 xi tai ping yang	西太平洋	9120
-xiang ren	相认	9120
+xiang ren	相认,像人	55000
 xiu feng	秀峰	9120
 xiu xing zhe	修行者	9120
 yong mao jin	用毛巾	9120
@@ -83423,7 +83423,7 @@ liu shui ban	流水般	7500
 miao mo	描摹	7500
 nei jin	内劲	7500
 qi lu shi hua	齐鲁石化	7500
-sha bi	傻逼	7500
+sha bi	傻逼	85000
 she ji suo	设计所	7500
 sheng chan gong chang	生产工厂	7500
 shuai xia lai	摔下来	7500
@@ -102147,7 +102147,7 @@ shen hua ji tuan	神华集团	5230
 shi ren men	诗人们	5230
 shu chu duan zi	输出端子	5230
 song li zhe	耸立着	5230
-tai xi	太细	5230
+tai xi	太细	65000
 xin yuan su	新元素	5230
 xu zi	许字	5230
 yi kuai yi kuai	一块一块	5230
@@ -106735,7 +106735,7 @@ bo lan yuan	博览园	4785
 bu fen gu quan	部分股权	4785
 bu shou gan rao	不受干扰	4785
 chan che	铲车	4785
-ci yuan	次元	4785
+ci yuan	次元,词元	55000
 da pai ming xing	大牌明星	4785
 da ying bo wu guan	大英博物馆	4785
 dan zhi pin	蛋制品	4785
@@ -106758,3 +106758,7 @@ kang yang ji	抗氧剂	4785
 ke ji tu shu	科技图书	4785
 li guan	立管	4785
 luo ji dian lu	逻辑电路	4785
+wo zhi jie	我直接	95000
+ni zhi jie	你直接	90000
+fa yi ge	发一个	85000
+yong feng	永封	75000

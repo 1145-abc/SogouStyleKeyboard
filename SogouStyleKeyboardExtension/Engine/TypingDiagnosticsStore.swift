@@ -25,7 +25,7 @@ public final class TypingDiagnosticsStore {
     public static let shared = TypingDiagnosticsStore()
 
     public static let defaultRepo = "1145-abc/SogouStyleKB-Logs"
-    public static let appVersion = "1.4.8"
+    public static let appVersion = "1.4.9"
 
     public struct KeyTouchStat: Codable {
         public var count: Int = 0
