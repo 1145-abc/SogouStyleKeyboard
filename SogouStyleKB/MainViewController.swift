@@ -22,7 +22,7 @@ final class MainViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "搜狗风 26 键 v1.4.9"
+        title = "搜狗风 26 键 v1.4.10"
         view.backgroundColor = UIColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1.0)
         setupBaseLayout()
         renderSelectedTab()

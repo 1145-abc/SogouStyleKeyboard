@@ -27,6 +27,12 @@ public final class KeyboardViewController: UIInputViewController {
     private static let prePairedSymbols: Set<String> = [
         "（）", "()", "【】", "[]", "「」", "『』", "《》", "〈〉", "{}", "“”", "‘’"
     ]
+    /// Punctuation marks that automatically strip an immediately preceding English auto-inserted space
+    /// (so typing `hello` + `.` or `example` + `.` produces `hello.` / `example.` instead of `hello .`).
+    private static let spaceEatingPunctuation: Set<String> = [
+        ",", ".", "!", "?", ":", ";", ")", "]", "}", "'", "\"", "%", "/", "-", "_", "@",
+        "，", "。", "！", "？", "：", "；", "、", "）", "】", "」", "』", "》", "〉", "”", "’"
+    ]
 
     private let engine = InputEngine()
     private let handwritingRecognizer = HandwritingRecognizer()
@@ -55,6 +61,7 @@ public final class KeyboardViewController: UIInputViewController {
     private var swipeClearedComposing: Bool = false
     private var suppressTextDidChangeUntil: CFAbsoluteTime = 0
     private var cachedDocContext: String = ""
+    private var lastInsertedAutoSpace: Bool = false
 
     public override func viewDidLoad() {
         super.viewDidLoad()
@@ -73,7 +80,8 @@ public final class KeyboardViewController: UIInputViewController {
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         inputView?.allowsSelfSizing = true
-        ClipboardHistoryStore.shared.captureSystemPasteboardIfNeeded(hasFullAccess: hasFullAccess)
+        // Do NOT read UIPasteboard automatically on keyboard appear (avoids iOS 'Allow Paste' popup spam!).
+        // Clipboard is read only on-demand when the user opens the Clipboard drawer panel.
         updateSystemAppearanceMode()
         reloadCustomization()
         refreshReturnKeyAppearance()
@@ -125,6 +133,7 @@ public final class KeyboardViewController: UIInputViewController {
         if CFAbsoluteTimeGetCurrent() < suppressTextDidChangeUntil {
             return
         }
+        lastInsertedAutoSpace = false
         let prevDark = KeyboardTheme.systemIsDark
         updateSystemAppearanceMode()
         if prevDark != KeyboardTheme.systemIsDark {
@@ -809,6 +818,7 @@ public final class KeyboardViewController: UIInputViewController {
     // MARK: - Input Actions
 
     private func handleLetterInput(_ letter: String) {
+        lastInsertedAutoSpace = false
         syncDiagnosticsSecureState()
         if isDrawerOpen { setDrawerOpen(false) }
         if !activeHandwritingCandidates.isEmpty {
@@ -866,6 +876,7 @@ public final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleBackspaceTap() {
+        lastInsertedAutoSpace = false
         if overlayHandwritingCanvas.hasInk {
             overlayHandwritingCanvas.undoLastStroke()
             return
@@ -1016,6 +1027,7 @@ public final class KeyboardViewController: UIInputViewController {
         } else if engine.isComposing, let first = engine.currentCandidates.first {
             commitCandidate(first)
         } else {
+            lastInsertedAutoSpace = false
             insertTextFast(" ")
             applyEnglishAutoCapitalizationIfNeeded()
             let snap = engine.refreshPredictions(documentContextBefore: cachedDocContext)
@@ -1024,6 +1036,7 @@ public final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleReturnTap() {
+        lastInsertedAutoSpace = false
         if let firstHw = activeHandwritingCandidates.first {
             commitCandidate(firstHw)
         } else if engine.isComposing {
@@ -1047,6 +1060,13 @@ public final class KeyboardViewController: UIInputViewController {
         } else if engine.isComposing {
             commitTopIfComposing()
         }
+
+        // Smart English auto-space stripping: remove the auto-appended trailing space before punctuation
+        // so `hello` + `,` -> `hello,` and `example` + `.` -> `example.` instead of `hello ,`!
+        if lastInsertedAutoSpace && Self.spaceEatingPunctuation.contains(symbol) && cachedDocContext.hasSuffix(" ") {
+            deleteBackwardFast()
+        }
+        lastInsertedAutoSpace = false
 
         // 1. Opening bracket / quote -> auto-insert full pair and move cursor straight into the middle!
         if let closing = Self.autoPairMap[symbol] {
@@ -1120,6 +1140,7 @@ public final class KeyboardViewController: UIInputViewController {
     private func commitCandidate(_ candidate: Candidate) {
         KeyCapButton.hideGlobalCallout()
         if candidate.source == .handwriting {
+            lastInsertedAutoSpace = false
             clearAllHandwritingState()
             insertTextFast(candidate.text)
             applyEnglishAutoCapitalizationIfNeeded()
@@ -1129,9 +1150,13 @@ public final class KeyboardViewController: UIInputViewController {
         }
 
         let (textToInsert, snap) = engine.commitCandidate(candidate, documentContextBefore: cachedDocContext)
+        if candidate.source == .punctuation && lastInsertedAutoSpace && Self.spaceEatingPunctuation.contains(candidate.text) && cachedDocContext.hasSuffix(" ") {
+            deleteBackwardFast()
+        }
         if !textToInsert.isEmpty {
             insertTextFast(textToInsert)
         }
+        lastInsertedAutoSpace = candidate.appendsTrailingSpace && textToInsert.hasSuffix(" ")
         applyEnglishAutoCapitalizationIfNeeded()
         applySnapshot(snap)
     }

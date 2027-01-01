@@ -276,7 +276,7 @@ public final class KeyboardDrawerView: UIView {
             if items.isEmpty {
                 subHintLabel.isHidden = false
                 subHintLabel.text = hasFullAccessFlag
-                    ? "暂无剪贴板记录\n复制任意文字后会自动保存在这里（最多 20 条）"
+                    ? "暂无剪贴板记录\n打开此面板时会自动读取当前剪贴板（最多 20 条，打字时不弹窗）"
                     : "剪贴板需要开启「允许完全访问」\n前往 系统设置 → 通用 → 键盘 → 搜狗风26键 开启即可自动记录最近 20 条复制"
                 subScroll.contentSize = subScroll.bounds.size
                 return
